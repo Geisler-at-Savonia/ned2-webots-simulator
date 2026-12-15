@@ -5,7 +5,9 @@ commands as the real robot. A program written for the simulator runs on the real
 the IP address is changed, and the other way round. There is no limit on the number of
 instructions and no licence.
 
-Built 2026-12-15 on a Mac. **Not yet tried on Windows, and not yet compared with a real Ned2.**
+Built 2026-12-15 on a Mac. On Windows it is tested only by an automatic check on a GitHub
+server (start, move, one camera pick), not yet on a student laptop. **Not yet compared with a
+real Ned2.**
 
 ## Install and start
 
