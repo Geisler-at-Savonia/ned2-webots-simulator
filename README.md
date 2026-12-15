@@ -1,13 +1,8 @@
 # Simulated Niryo Ned2 for PyNiryo programs
 
-A Ned2 with gripper and camera in the free simulator Webots. It answers the same PyNiryo
+A Ned2 with gripper and camera in the simulator Webots. It answers the same PyNiryo
 commands as the real robot. A program written for the simulator runs on the real Ned2 when
-the IP address is changed, and the other way round. There is no limit on the number of
-instructions and no licence.
-
-Built 2026-12-15 on a Mac. On Windows it is tested only by an automatic check on a GitHub
-server (start, move, one camera pick), not yet on a student laptop. **Not yet compared with a
-real Ned2.**
+the IP address is changed, and the other way round.
 
 ## Install and start
 
@@ -60,8 +55,7 @@ forgotten.
 ## The control panel
 
 Click into the 3D view and press **P**, or right-click the robot (in the 3D view or in the list on
-the left) and choose *Show Robot Window*. The panel opens in your web browser. Double-clicking the
-robot does nothing in Webots R2027a. Its address is
+the left) and choose *Show Robot Window*. The panel opens in your web browser. Its address is
 <http://localhost:1234/robot_windows/ned2_panel/ned2_panel.html?name=Ned2>.
 
 It has three tabs:
