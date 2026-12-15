@@ -57,17 +57,17 @@ forgotten.
 
 ## The control panel
 
-Double-click the robot in the 3D view, or right-click it and choose *Show Robot Window*. The
-panel opens in your web browser. Its address is
+Right-click the robot (in the 3D view or in the list on the left) and choose *Show Robot
+Window*. The panel opens in your web browser. Its address is
 <http://localhost:1234/robot_windows/ned2_panel/ned2_panel.html?name=Ned2>.
 
-| Part of the panel | What it does |
+It has three tabs:
+
+| Tab | What it does |
 |---|---|
-| **Position of the tool** | x, y, z, roll, pitch, yaw, live. *Seen from* switches between the robot base and any workspace or frame. Below it the position as a `PoseObject(...)` and a `JointsPosition(...)` line, to copy or to put into the program. A position can be saved on the robot under a name. |
-| **Move by hand** | Buttons move the tool along x, y, z or turn it, in the frame chosen above, and move single joints. Steps of 1 mm, 1 cm, 5 cm and 1°, 5°, 15°. Home position, gripper, speed. |
-| **Parts** | Puts a part on the sheet, clears the sheet, or puts a part between the jaws. |
-| **Vision sheet and workspace** | Type where the sheet should lie and how far it is turned. *Move the sheet and teach it* also saves it as a workspace under the name given, as showing the four markers does on the real robot. *Move only* and *Bump* leave the robot believing the old place. |
-| **Program** | A small editor with Run and Stop; the program's output appears below it. Open and save `.py` files. Ctrl+Enter runs. |
+| **Robot** | *Position of the tool*: x, y, z, roll, pitch, yaw, live, seen from the robot base or from any workspace or frame, and as a ready `PoseObject(...)` or `JointsPosition(...)` line. A position can be saved on the robot under a name; a saved position has *Go there* and *Into the program*. *Move by hand*: buttons move the tool along x, y, z or turn it, and move single joints, in steps of 1 mm to 5 cm and 1° to 15°. Home position, gripper, speed. |
+| **Parts and workspace** | Puts a part on the sheet, clears the sheet, or puts a part between the jaws. Type where the sheet should lie and how far it is turned: *Move the sheet and teach it* also saves it as a workspace under the name given, as showing the four markers does on the real robot. *Move only* and *Bump* leave the robot believing the old place. |
+| **Program** | An editor with Run and Stop; the program's output appears below it. *Insert a command* lists the common PyNiryo commands by topic; *Insert a position* adds a move to where the robot is now or to a saved position. Undo and Redo, open and save `.py` files, Ctrl+Enter runs. |
 
 The panel needs the simulation to run (not paused). The program in the editor is kept in the
 browser, so save it as a file at the end of the day.

@@ -19,7 +19,7 @@ import numpy as np
 import kinematics as arm
 
 AXES = ("x", "y", "z", "roll", "pitch", "yaw")
-MOVES = ("jog_joint", "jog_pose", "home", "gripper", "go_to_pose")    # dropped while the arm is still moving
+MOVES = ("jog_joint", "jog_pose", "home", "gripper", "go_to_pose", "go_to_saved")    # dropped while the arm is still moving
 
 
 class Panel:
@@ -121,6 +121,9 @@ class Panel:
 
     def do_go_to_pose(self, m):
         self.robot.go(self.robot.frame(m.get("frame", "")) @ arm.matrix(*map(float, m["pose"])))
+
+    def do_go_to_saved(self, m):
+        self.robot.go(arm.matrix(*self.robot.saved(self.robot.poses, m["name"], "pose")))
 
     def do_home(self, m):
         self.robot.go(self.robot.home)

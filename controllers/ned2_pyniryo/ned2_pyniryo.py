@@ -886,7 +886,7 @@ def main():
         sys.exit(f"Port {port} is already in use. Is a second simulator open? Close it and reload the world.")
     print(f'The simulated Ned2 is ready. In your program: NiryoRobot("127.0.0.1"){"" if port == 40001 else f", port {port}"}')
     print(HELP)
-    print("Control panel: double-click the robot in the 3D view (or right-click it > Show Robot Window).")
+    print("Control panel: right-click the robot > Show Robot Window.")
     robot.panel = Panel(robot, port, RobotError)
     while True:
         robot.tick()

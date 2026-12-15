@@ -13,6 +13,15 @@
   header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--card);
            border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
   header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  #tabs { display: flex; gap: 4px; }
+  #tabs button { border: 0; background: none; border-radius: 7px; padding: 5px 12px; color: var(--soft); }
+  #tabs button.sel { background: var(--blue-soft); color: var(--blue); font-weight: 600; }
+  main section { display: none; }
+  body[data-tab=robot] section[data-tab=robot], body[data-tab=workspace] section[data-tab=workspace],
+  body[data-tab=program] section[data-tab=program] { display: block; }
+  .chip.pose { padding: 2px 4px 2px 10px; }
+  .chip.pose button { border: 1px solid var(--line); background: var(--card); border-radius: 10px; margin-left: 2px; }
+  #now { font: 12.5px ui-monospace, Menlo, Consolas, monospace; color: var(--soft); margin-left: auto; }
   #link { font-size: 12.5px; color: var(--soft); display: flex; align-items: center; gap: 6px; }
   #link i { width: 9px; height: 9px; border-radius: 50%; background: #b9bec7; display: inline-block; }
   #link.on i { background: var(--green); }
@@ -87,6 +96,11 @@
 <body>
 <header>
   <h1>Ned2 control panel</h1>
+  <nav id="tabs" role="tablist">
+    <button role="tab" data-tab="robot">Robot</button>
+    <button role="tab" data-tab="workspace">Parts and workspace</button>
+    <button role="tab" data-tab="program">Program</button>
+  </nav>
   <span id="link"><i></i><span>not connected</span></span>
   <span id="status"></span>
 </header>
@@ -94,7 +108,7 @@
   <button id="clear">Clear the collision</button></div>
 
 <main>
-  <section>
+  <section data-tab="robot">
     <h2>Position of the tool</h2>
     <div class="row">
       <label for="frame">Seen from</label>
@@ -105,12 +119,12 @@
     <code class="copy" id="poseline"></code>
     <div class="row" style="margin-top:6px">
       <button data-copy="poseline">Copy</button>
-      <button data-insert="poseline">Put into the program</button>
+      <button data-insert="poseline">Into the program</button>
     </div>
     <code class="copy" id="jointline" style="margin-top:8px"></code>
     <div class="row" style="margin-top:6px">
       <button data-copy="jointline">Copy</button>
-      <button data-insert="jointline">Put into the program</button>
+      <button data-insert="jointline">Into the program</button>
     </div>
     <h3>Save this position on the robot</h3>
     <div class="row">
@@ -120,7 +134,7 @@
     <div class="chips" id="poses" style="margin-top:8px"></div>
   </section>
 
-  <section>
+  <section data-tab="robot">
     <h2>Move by hand</h2>
     <div class="row">
       <span>Step</span>
@@ -140,7 +154,7 @@
     <p class="hint">Hold a button to keep moving. A move the arm can't do is refused with the reason.</p>
   </section>
 
-  <section>
+  <section data-tab="workspace">
     <h2>Parts</h2>
     <div class="row" id="parts"></div>
     <div class="row">
@@ -148,8 +162,10 @@
       <button id="jaws">Put the last part between the jaws</button>
     </div>
     <p class="hint">A part lands at a random place on the sheet. “Between the jaws” needs the gripper open and down at the table.</p>
+  </section>
 
-    <h2 style="margin-top:18px">Vision sheet and workspace</h2>
+  <section data-tab="workspace">
+    <h2>Vision sheet and workspace</h2>
     <div class="row">
       <label>x <input type="text" inputmode="decimal" class="num" id="sx"> m</label>
       <label>y <input type="text" inputmode="decimal" class="num" id="sy"> m</label>
@@ -174,7 +190,7 @@
     <div class="chips" id="workspaces" style="margin-top:8px"></div>
   </section>
 
-  <section class="wide">
+  <section class="wide" data-tab="program">
     <h2>Program</h2>
     <div class="row">
       <button id="run" class="main">▶ Run</button>
@@ -184,9 +200,17 @@
       <button id="example">Start again from the example</button>
       <input type="file" id="file" accept=".py,text/x-python,text/plain" hidden>
     </div>
+    <div class="row">
+      <select id="commands" aria-label="Insert a command"></select>
+      <select id="insertpose" aria-label="Insert a position"></select>
+      <button id="undo" title="Ctrl+Z">↶ Undo</button>
+      <button id="redo" title="Ctrl+Y or Ctrl+Shift+Z">↷ Redo</button>
+      <span id="now"></span>
+    </div>
     <textarea id="code" spellcheck="false" style="margin-top:8px" aria-label="Your Python program"></textarea>
     <pre id="out" aria-live="polite">The output of your program appears here.</pre>
-    <p class="hint">The program is kept in this browser. Save it as a file before you close Webots for the day. The same
+    <p class="hint">A command or position from the lists goes into the line where the cursor is.
+      The program is kept in this browser. Save it as a file before you close Webots for the day. The same
       file runs on the real robot when you change the IP address.</p>
   </section>
 </main>
@@ -312,6 +336,7 @@ function show() {
     ? `PoseObject(${p}, metadata=PoseMetadata.v2(frame="${s.frame}"))` : `PoseObject(${p})`;
   $('jointline').textContent = `JointsPosition(${s.joints.map(q => fix(q, 3)).join(', ')})`;
   $('jogframe').textContent = s.frame || 'the robot base';
+  $('now').textContent = 'tool now: ' + s.pose.map((v, i) => fix(v, i < 3 ? 3 : 2)).join(', ');
   $('banner').className = s.collision ? 'show' : '';
   $('status').textContent = (s.running ? 'program running · ' : '') + (s.moving ? 'moving' : 'ready')
     + (s.port !== 40001 ? ' · port ' + s.port : '');
@@ -325,8 +350,13 @@ function show() {
     shownLists = lists;
     $('frame').innerHTML = '<option value="">the robot base</option>' + s.frames.map(f =>
       `<option value="${f}"${f === s.frame ? ' selected' : ''}>${s.workspaces.includes(f) ? 'workspace' : 'frame'} ${f}</option>`).join('');
-    $('poses').innerHTML = s.poses.map(n => `<span class="chip">${n}
+    $('poses').innerHTML = s.poses.map(n => `<span class="chip pose">${n}
+      <button data-gopose="${n}" title="Move the robot to this position">Go there</button>
+      <button data-usepose="${n}" title="Add a line to the program that moves to this position">Into the program</button>
       <button data-delpose="${n}" aria-label="Delete pose ${n}">✕</button></span>`).join('');
+    $('insertpose').innerHTML = '<option value="">Insert a position…</option>'
+      + '<option value="@pose">where the tool is now (pose)</option><option value="@joints">where the arm is now (joints)</option>'
+      + (s.poses.length ? '<optgroup label="Saved on the robot">' + s.poses.map(n => `<option value="${n}">${n}</option>`).join('') + '</optgroup>' : '');
     $('workspaces').innerHTML = s.workspaces.map(n => `<span class="chip">workspace ${n}
       ${n === 'W1' ? '' : `<button data-delws="${n}" aria-label="Delete workspace ${n}">✕</button>`}</span>`).join('');
   }
@@ -374,9 +404,12 @@ document.addEventListener('click', e => {
   const d = b.dataset;
   if (d.copy) navigator.clipboard.writeText($(d.copy).textContent).then(() => toast('Copied.'),
     () => toast('Copying is not allowed here. Select the line and copy it by hand.', true));
-  else if (d.insert) insert($(d.insert).textContent);
+  else if (d.insert) { addLine(`robot.move(${$(d.insert).textContent})`); showTab('program'); }
   else if (d.part) send('part', { n: +d.part });
   else if (d.delpose) send('delete_pose', { name: d.delpose });
+  else if (d.gopose) send('go_to_saved', { name: d.gopose });
+  else if (d.usepose) { addLine(`robot.move(robot.get_pose_saved("${d.usepose}"))`); showTab('program'); }
+  else if (d.tab) showTab(d.tab);
   else if (d.delws) send('delete_workspace', { name: d.delws });
 });
 $('frame').onchange = () => { frame = $('frame').value; localStorage.setItem('ned2.frame', frame); hello(); };
@@ -401,35 +434,104 @@ const code = $('code');
 code.value = localStorage.getItem('ned2.program') || EXAMPLE;
 code.addEventListener('input', () => localStorage.setItem('ned2.program', code.value));
 code.addEventListener('keydown', e => {
-  if (e.key === 'Tab') { e.preventDefault(); insert('    ', true); }
+  if (e.key === 'Tab') { e.preventDefault(); type('    '); }
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('run').click(); }
 });
-function insert(text, raw) {
-  const start = code.selectionStart, end = code.selectionEnd;
-  let piece = text;
-  if (!raw) {                       // a whole line, indented like the line the cursor is in
-    const lineStart = code.value.lastIndexOf('\n', start - 1) + 1;
-    const indent = code.value.slice(lineStart).match(/^[ \t]*/)[0];
-    const atLineStart = code.value.slice(lineStart, start).trim() === '';
-    piece = (atLineStart ? '' : '\n' + indent) + `robot.move(${text})\n` + (atLineStart ? indent : '');
-  }
-  code.setRangeText(piece, start, end, 'end');
-  localStorage.setItem('ned2.program', code.value);
+function type(text) {            // like typing: Undo takes it back
   code.focus();
-  if (!raw) toast('Added to the program as a robot.move(...) line.');
+  if (!document.execCommand('insertText', false, text)) code.setRangeText(text, code.selectionStart, code.selectionEnd, 'end');
+  localStorage.setItem('ned2.program', code.value);
 }
+function addLine(text) {         // whole lines, indented like the line the cursor is in
+  const start = code.selectionStart;
+  const lineStart = code.value.lastIndexOf('\n', start - 1) + 1;
+  const indent = code.value.slice(lineStart).match(/^[ \t]*/)[0];
+  const atLineStart = code.value.slice(lineStart, start).trim() === '';
+  const lines = text.split('\n').join('\n' + indent);
+  code.focus();
+  code.setSelectionRange(start, start);
+  type((atLineStart ? '' : '\n' + indent) + lines + '\n' + (atLineStart ? indent : ''));
+}
+function replaceAll(text) {
+  code.focus(); code.select(); type(text); code.setSelectionRange(0, 0); code.scrollTop = 0;
+}
+function showTab(tab) {
+  document.body.dataset.tab = tab;
+  for (const b of $('tabs').children) { b.classList.toggle('sel', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); }
+  localStorage.setItem('ned2.tab', tab);
+}
+showTab(localStorage.getItem('ned2.tab') || 'robot');
+
+const COMMANDS = {
+  'Start and end': [
+    ['connect to the robot', 'robot = NiryoRobot("127.0.0.1")\nrobot.calibrate_auto()\nrobot.update_tool()'],
+    ['close the connection', 'robot.close_connection()'],
+    ['set the speed (1 to 100 %)', 'robot.set_arm_max_velocity(50)'],
+  ],
+  'Move': [
+    ['move to a pose', 'robot.move(PoseObject(0.25, 0.0, 0.20, 0.0, 1.57, 0.0))'],
+    ['move to joint angles', 'robot.move(JointsPosition(0.0, 0.5, -1.25, 0.0, 0.0, 0.0))'],
+    ['move in a straight line', 'robot.move(PoseObject(0.25, 0.0, 0.20, 0.0, 1.57, 0.0), linear=True)'],
+    ['shift along one axis (metres)', 'robot.shift_pose(RobotAxis.Z, 0.05)'],
+    ['move to the home position', 'robot.move_to_home_pose()'],
+    ['read where the tool is', 'pose = robot.get_pose()\nprint(pose)'],
+    ['read the joint angles', 'joints = robot.get_joints()\nprint(joints)'],
+  ],
+  'Gripper': [
+    ['open the gripper', 'robot.release_with_tool()'],
+    ['close the gripper', 'robot.grasp_with_tool()'],
+    ['pick: open, go down, close, go up', 'robot.pick(PoseObject(0.25, 0.0, 0.0, 0.0, 1.57, 0.0))'],
+    ['place: go down, open, go up', 'robot.place(PoseObject(0.0, -0.25, 0.01, 0.0, 1.57, -1.57))'],
+  ],
+  'Camera': [
+    ['pick a part the camera sees', 'found, shape, color = robot.vision_pick("W1")\nprint(found, shape, color)'],
+    ['pick only a certain part', 'found, shape, color = robot.vision_pick("W1", shape=ObjectShape.SQUARE, color=ObjectColor.RED)'],
+    ['ask whether a part is there', 'found, place, shape, color = robot.detect_object("W1", ObjectShape.ANY, ObjectColor.ANY)'],
+    ['a place on the sheet (0 to 1)', 'pose = robot.get_target_pose_from_rel("W1", height_offset=0.0, x_rel=0.5, y_rel=0.5, yaw_rel=0.0)'],
+  ],
+  'Saved positions and frames': [
+    ['save where the tool is', 'robot.save_pose("my_pose", robot.get_pose())'],
+    ['move to a saved position', 'robot.move(robot.get_pose_saved("my_pose"))'],
+  ],
+  'Python': [
+    ['wait (seconds)', 'robot.wait(1.0)'],
+    ['print a text', 'print("step 1 done")'],
+    ['repeat 3 times', 'for i in range(3):\n    print("round", i + 1)'],
+    ['repeat until nothing is found', 'while True:\n    found, shape, color = robot.vision_pick("W1")\n    if not found:\n        break\n    robot.place(PoseObject(0.0, -0.25, 0.01, 0.0, 1.57, -1.57))'],
+    ['if … else', 'if color == ObjectColor.RED:\n    print("red")\nelse:\n    print("not red")'],
+    ['catch a refused command', 'try:\n    robot.move(PoseObject(0.25, 0.0, 0.20, 0.0, 1.57, 0.0))\nexcept NiryoRobotException as error:\n    print("The robot refused:", error)'],
+  ],
+  'Light and signals': [
+    ['light ring in one colour', 'robot.led_ring_solid([0, 255, 0])'],
+    ['switch a digital output', 'robot.digital_write(PinID.DO1, PinState.HIGH)'],
+    ['read a digital input', 'state = robot.digital_read(PinID.DI1)'],
+  ],
+};
+const snippets = [];
+$('commands').innerHTML = '<option value="">Insert a command…</option>' + Object.entries(COMMANDS).map(([group, list]) =>
+  `<optgroup label="${group}">` + list.map(([label, text]) => `<option value="${snippets.push(text) - 1}">${label}</option>`).join('')
+  + '</optgroup>').join('');
+$('commands').onchange = () => { if ($('commands').value !== '') addLine(snippets[+$('commands').value]); $('commands').value = ''; };
+$('insertpose').onchange = () => {
+  const v = $('insertpose').value;
+  if (v === '@pose') addLine(`robot.move(${$('poseline').textContent})`);
+  else if (v === '@joints') addLine(`robot.move(${$('jointline').textContent})`);
+  else if (v) addLine(`robot.move(robot.get_pose_saved("${v}"))`);
+  $('insertpose').value = '';
+};
+$('undo').onclick = () => { code.focus(); document.execCommand('undo'); localStorage.setItem('ned2.program', code.value); };
+$('redo').onclick = () => { code.focus(); document.execCommand('redo'); localStorage.setItem('ned2.program', code.value); };
 $('run').onclick = () => { $('out').textContent = 'Starting…\n'; send('run', { code: code.value }); };
 $('stop').onclick = () => send('stop');
 $('example').onclick = () => {
-  if (code.value.trim() === '' || confirm('Replace the program in the editor with the example?')) {
-    code.value = EXAMPLE; localStorage.setItem('ned2.program', code.value);
-  }
+  replaceAll(EXAMPLE);
+  toast('The example is back. Undo brings your program back.');
 };
 $('openfile').onclick = () => $('file').click();
 $('file').onchange = async () => {
   const f = $('file').files[0];
   if (!f) return;
-  code.value = await f.text(); localStorage.setItem('ned2.program', code.value); $('file').value = '';
+  replaceAll(await f.text()); $('file').value = '';
 };
 $('savefile').onclick = () => {
   const a = document.createElement('a');
