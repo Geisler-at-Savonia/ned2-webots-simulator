@@ -12,6 +12,7 @@ WorldInfo {
   contactProperties [
     ContactProperties { material1 "jaw" material2 "part" coulombFriction [ 2 ] bounce 0 softCFM 0.001 }
     ContactProperties { material1 "part" coulombFriction [ 0.6 ] bounce 0 softCFM 0.0001 }
+    ContactProperties { material1 "part" material2 "belt" coulombFriction [ 0 ] bounce 0 softCFM 0.0001 }
   ]
 }
 Viewpoint {

@@ -17,7 +17,8 @@ real Ned2.**
    <https://github.com/cyberbotics/webots/releases>. No WSL is needed.
 2. Download `ned2-simulator-windows.zip` from this repository's *Releases* page and unzip it.
    Python and PyNiryo are inside; nothing else has to be installed.
-3. Double-click **Start simulator.bat**.
+3. Double-click **Start simulator.bat**, or **Start simulator with conveyor.bat** for the scene
+   with the conveyor belt.
 
 `Python for my programs.bat` opens a command window in which `python` is the Python from the
 zip, for running your own files: `python examples\first_program.py`.
@@ -28,6 +29,7 @@ zip, for running your own files: `python examples\first_program.py`.
    developer: the first time, right-click the app and choose *Open*.
 2. Download this repository and double-click **start-simulator.command** (Linux:
    `bash start-simulator.command`). The first start installs PyNiryo into the folder `.venv`.
+   `start-simulator-conveyor.command` opens the scene with the conveyor belt.
 
 **By hand**, with your own Python: `pip install pyniryo`, then open `worlds/ned2.wbt` in Webots.
 If the console says that Python was not found or that PyNiryo is missing, enter the full path of
@@ -57,15 +59,16 @@ forgotten.
 
 ## The control panel
 
-Right-click the robot (in the 3D view or in the list on the left) and choose *Show Robot
-Window*. The panel opens in your web browser. Its address is
+Click into the 3D view and press **P**, or right-click the robot (in the 3D view or in the list on
+the left) and choose *Show Robot Window*. The panel opens in your web browser. Double-clicking the
+robot does nothing in Webots R2027a. Its address is
 <http://localhost:1234/robot_windows/ned2_panel/ned2_panel.html?name=Ned2>.
 
 It has three tabs:
 
 | Tab | What it does |
 |---|---|
-| **Robot** | *Position of the tool*: x, y, z, roll, pitch, yaw, live, seen from the robot base or from any workspace or frame, and as a ready `PoseObject(...)` or `JointsPosition(...)` line. A position can be saved on the robot under a name; a saved position has *Go there* and *Into the program*. *Move by hand*: buttons move the tool along x, y, z or turn it, and move single joints, in steps of 1 mm to 5 cm and 1° to 15°. Home position, gripper, speed. |
+| **Robot** | *Position of the tool*: x, y, z, roll, pitch, yaw, live, seen from the robot base or from any workspace or frame, and as a ready `PoseObject(...)` or `JointsPosition(...)` line. A position can be saved on the robot under a name; a saved position has *Go there* and *Into the program*. *Move by hand*: buttons move the tool along x, y, z or turn it, and move single joints, in steps of 1 mm to 5 cm and 1° to 15°. Home position, gripper, speed. *Follow a real robot*, see below. |
 | **Parts and workspace** | Puts a part on the sheet, clears the sheet, or puts a part between the jaws. Type where the sheet should lie and how far it is turned: *Move the sheet and teach it* also saves it as a workspace under the name given, as showing the four markers does on the real robot. *Move only* and *Bump* leave the robot believing the old place. |
 | **Program** | An editor with Run and Stop; the program's output appears below it. *Insert a command* lists the common PyNiryo commands by topic; *Insert a position* adds a move to where the robot is now or to a saved position. Undo and Redo, open and save `.py` files, Ctrl+Enter runs. |
 
@@ -82,6 +85,8 @@ The same as the panel's part buttons, without leaving Webots. Click into the 3D 
 | 0 | all parts are taken off the sheet |
 | G | the last part is put between the open jaws (gripper down at the table) |
 | S | the sheet is pushed 6 to 12 mm, as if somebody bumped it; press again to put it back |
+| B | the next part is put on the start of the conveyor belt (scene with a conveyor) |
+| P | the control panel opens in the web browser |
 
 The S key makes the fault from class: the robot still believes the sheet lies where it was
 taught, so camera picks land beside the part.
@@ -99,11 +104,41 @@ The small picture in the top left corner is what the robot's camera sees.
   `get_target_pose_from_cam` behave as on the robot, including "not found" when a marker is hidden.
 - Collision detection: the arm stops when it hits the table or a part, the program gets a
   `NiryoRobotException`, and `clear_collision_detected()` is needed before the next move.
-- The LED ring shows its colour. Digital and analog outputs are remembered; nothing is
-  connected to the inputs.
+- The LED ring shows its colour. Digital and analog outputs are remembered; of the inputs
+  only DI5 is connected (the conveyor's IR sensor).
+- In `worlds/ned2_conveyor.wbt`: a conveyor belt with an IR sensor, see below.
 
-Not simulated: conveyor belt, vacuum pump, electromagnet, sound, the CUSTOM button, NiryoStudio.
-The program gets a clear error message for the first three.
+Not simulated: vacuum pump, electromagnet, sound, the CUSTOM button, NiryoStudio.
+The program gets a clear error message for the first two.
+
+## The conveyor belt and its IR sensor
+
+Open `worlds/ned2_conveyor.wbt` (or use the conveyor start file). The belt lies along the left
+side of the table and carries parts towards the robot. `examples/conveyor.py` runs the belt until
+a part reaches the sensor, stops it, picks the part and places it.
+
+- `set_conveyor()`, `run_conveyor()`, `stop_conveyor()`, `control_conveyor()`, `unset_conveyor()`
+  and `get_conveyors_feedback()` work as in PyNiryo. There is one conveyor, `ConveyorID.ID_1`.
+- The IR sensor is on **DI5**, wired like the conveyors in our lab: `PinState.HIGH` while the belt
+  is empty, `PinState.LOW` while a part is in front of the sensor.
+- Put parts on the belt with the key **B** or in the panel's *Parts and workspace* tab. The same
+  tab has buttons to run and stop the belt by hand.
+- A part that runs past the end of the belt falls off the table, as on the real one.
+- **Assumed, not measured:** the belt's size and its speed (4 cm/s at speed 100). A part stops
+  where the belt stopped; the real belt's short run-on after a stop is not modelled.
+
+## Following a real robot
+
+In the panel's *Robot* tab, type the real Ned2's IP address under *Follow a real robot* and click
+*Follow*. The simulated arm then shows the real arm's joint angles, read about 20 times a second.
+The program controls only the real robot; while following, the simulator refuses moves.
+
+- The angles are read from the robot's Modbus server (port 5020), because the robot's PyNiryo
+  port takes only one program at a time.
+- Only the arm is followed: not the gripper, the parts or the conveyor.
+- **Not tested on a real robot.** It was tested against a stand-in server that sends the numbers
+  in the two layouts found in Niryo's software (new: registers 50–61 as floats; old: registers
+  0–5 in milliradians).
 
 ## How it differs from the real robot
 
@@ -146,17 +181,20 @@ tried; the browser view and a server were not.
 | File | What |
 |---|---|
 | `worlds/ned2.wbt` | the scene: table, robot, sheet, six parts |
+| `worlds/ned2_conveyor.wbt` | the same scene with the conveyor belt |
 | `protos/Ned2.proto`, `protos/meshes/` | the robot model |
 | `controllers/ned2_pyniryo/ned2_pyniryo.py` | answers the PyNiryo commands and moves the arm |
 | `controllers/ned2_pyniryo/kinematics.py` | joint angles ↔ gripper position, timing of moves |
 | `controllers/ned2_pyniryo/network.py` | reads PyNiryo's messages from the network |
 | `controllers/ned2_pyniryo/panel.py` | the control panel's side in the controller |
+| `controllers/ned2_pyniryo/conveyor.py` | the conveyor belt and its IR sensor |
+| `controllers/ned2_pyniryo/mirror.py` | reads a real robot's joint angles for *Follow a real robot* |
 | `plugins/robot_windows/ned2_panel/ned2_panel.html` | the control panel's web page |
 | `tools/selftest.py` | checks an installation |
 | `tools/make_proto.py`, `tools/make_world.py` | write the robot model and the scene; change numbers there, not in the generated files |
 | `windows/`, `start-simulator.command`, `.github/workflows/windows.yml` | start files, and the build of the Windows download |
 | `controllers/ned2_pyniryo/niryo_vision/` | Niryo's image processing, unchanged |
-| `examples/` | two short programs: fixed positions, and sorting with the camera |
+| `examples/` | three short programs: fixed positions, sorting with the camera, parts from the conveyor |
 
 ## Licence and credits
 

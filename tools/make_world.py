@@ -1,4 +1,4 @@
-"""Writes ../worlds/ned2.wbt: table, sheet, six parts and the robot.
+"""Writes ../worlds/ned2.wbt (table, sheet, six parts, robot) and ned2_conveyor.wbt (the same with a conveyor belt).
 
 Run it after changing a number here:  python tools/make_world.py   (needs numpy)
 """
@@ -30,7 +30,37 @@ def part(i,c,s,p):
   physics Physics {{ density 1200 }}
 }}"""
 leg=lambda x,y:f"    Pose {{ translation {x} {y} -0.39 children [ Shape {{ appearance USE METAL geometry Box {{ size 0.04 0.04 0.72 }} }} ] }}"
-w=f"""#VRML_SIM R2027a utf8
+BELT = "PBRAppearance { baseColorMap ImageTexture { url \"textures/belt.png\" } textureTransform DEF BELT_TEXTURE TextureTransform { scale 7 1 } roughness 0.9 metalness 0 }"
+GREY = "PBRAppearance { baseColor 0.30 0.31 0.33 roughness 0.5 metalness 0.2 }"
+BLUE = "PBRAppearance { baseColor 0.05 0.25 0.80 roughness 0.6 metalness 0 }"
+def cbox(t, size, look): return f"    Pose {{ translation {t} children [ Shape {{ appearance {look} geometry Box {{ size {size} }} }} ] }}"
+# The belt runs along the node's x axis: forward = +x. The node is turned half round, so parts come towards the robot.
+# Sizes are assumed (the lab's conveyor was not measured). Keep them in step with controllers/ned2_pyniryo/conveyor.py.
+CONVEYOR = f"""
+DEF CONVEYOR Solid {{
+  translation 0.24 0.30 0
+  rotation 0 0 1 3.141593
+  children [
+{cbox("0 0 0.0295", "0.74 0.20 0.059", GREY)}
+{cbox("0 0 0.0595", "0.70 0.14 0.001", BELT)}
+{cbox("0 0.08 0.064", "0.74 0.02 0.008", GREY)}
+{cbox("0 -0.08 0.064", "0.74 0.02 0.008", GREY)}
+{cbox("-0.39 0 0.035", "0.04 0.20 0.07", "PBRAppearance { baseColor 0.08 0.08 0.09 roughness 0.6 metalness 0 }")}
+{cbox("0.12 0.097 0.075", "0.02 0.014 0.03", BLUE)}
+{cbox("0.12 -0.097 0.075", "0.02 0.014 0.03", BLUE)}
+  ]
+  name "conveyor belt with IR sensor"
+  contactMaterial "belt"
+  boundingObject Group {{
+    children [
+      Pose {{ translation 0 0 0.03 children [ Box {{ size 0.74 0.20 0.06 }} ] }}
+      Pose {{ translation 0 0.08 0.064 children [ Box {{ size 0.74 0.02 0.008 }} ] }}
+      Pose {{ translation 0 -0.08 0.064 children [ Box {{ size 0.74 0.02 0.008 }} ] }}
+    ]
+  }}
+}}"""
+def world(conveyor):
+    return f"""#VRML_SIM R2027a utf8
 # A Niryo Ned2 on a table with the vision sheet and six parts. See ../README.md
 
 EXTERNPROTO "../protos/Ned2.proto"
@@ -44,6 +74,7 @@ WorldInfo {{
   contactProperties [
     ContactProperties {{ material1 "jaw" material2 "part" coulombFriction [ 2 ] bounce 0 softCFM 0.001 }}
     ContactProperties {{ material1 "part" coulombFriction [ 0.6 ] bounce 0 softCFM 0.0001 }}
+    ContactProperties {{ material1 "part" material2 "belt" coulombFriction [ 0 ] bounce 0 softCFM 0.0001 }}
   ]
 }}
 Viewpoint {{
@@ -88,8 +119,10 @@ DEF SHEET Solid {{
   ]
   name "vision sheet W1"
 }}
-"""+"\n".join(part(i+1,*p) for i,p in enumerate(PARTS))+"""
+"""+"\n".join(part(i+1,c,sh,(p[0],-p[1],p[2]) if conveyor and p[1]>0.2 else p) for i,(c,sh,p) in enumerate(PARTS))+(CONVEYOR if conveyor else "")+"""
 Ned2 {
 }
 """
-Path(__file__).parent.parent.joinpath("worlds", "ned2.wbt").write_text(w)
+folder = Path(__file__).parent.parent / "worlds"
+folder.joinpath("ned2.wbt").write_text(world(False))
+folder.joinpath("ned2_conveyor.wbt").write_text(world(True).replace("six parts. See", "six parts, plus a conveyor belt with IR sensor. See"))

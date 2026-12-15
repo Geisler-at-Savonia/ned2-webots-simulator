@@ -154,6 +154,19 @@
     <p class="hint">Hold a button to keep moving. A move the arm can't do is refused with the reason.</p>
   </section>
 
+  <section data-tab="robot">
+    <h2>Follow a real robot</h2>
+    <div class="row">
+      <label>IP address of the real Ned2 <input id="mirrorip" placeholder="10.10.10.10" style="width:150px"></label>
+      <button id="mirrorstart" class="primary">Follow</button>
+      <button id="mirrorstop">Stop following</button>
+    </div>
+    <p id="mirrortext" class="hint"></p>
+    <p class="hint">The simulated arm then shows where the real arm is, read about 20 times a second. Your program controls
+      only the real robot (give it the real IP address). The gripper, parts and conveyor are not followed.
+      Not tested on a real robot yet.</p>
+  </section>
+
   <section data-tab="workspace">
     <h2>Parts</h2>
     <div class="row" id="parts"></div>
@@ -162,6 +175,20 @@
       <button id="jaws">Put the last part between the jaws</button>
     </div>
     <p class="hint">A part lands at a random place on the sheet. “Between the jaws” needs the gripper open and down at the table.</p>
+  </section>
+
+  <section data-tab="workspace" id="beltcard" hidden>
+    <h2>Conveyor belt and IR sensor</h2>
+    <div class="row">
+      <button id="beltpart">Put the next part on the belt</button>
+      <button id="beltrun" class="primary">Run</button>
+      <button id="beltback">Run backward</button>
+      <button id="beltstop">Stop</button>
+      <label>Speed <select id="beltspeed"><option>25</option><option selected>50</option><option>100</option></select> %</label>
+    </div>
+    <p id="belttext"></p>
+    <p class="hint">The IR sensor is on input DI5, wired as in our lab: HIGH while the belt is empty, LOW while a part is in
+      front of the sensor. These buttons are for trying things out; a program has to call <code>robot.set_conveyor()</code> first.</p>
   </section>
 
   <section data-tab="workspace">
@@ -243,7 +270,7 @@ function connect() {
   const cut = location.href.indexOf('/robot_windows/');
   const url = (cut > 0 ? location.href.slice(0, cut + 1) : location.origin + '/').replace(/^http/, 'ws');
   socket = new WebSocket(url);
-  socket.onopen = () => { socket.send('robot:' + name + ':init robot window'); hello(); };
+  socket.onopen = () => socket.send('robot:' + name + ':init robot window');
   socket.onmessage = event => {
     for (const line of String(event.data).split(/\r?\n/)) {
       if (!line.startsWith('robot:')) continue;
@@ -252,18 +279,23 @@ function connect() {
       if (outer.name !== name) continue;
       let message;
       try { message = JSON.parse(unpack(outer.message)); } catch (e) { continue; }
+      heard = Date.now();
+      if (heard - lastHello > 900) { lastHello = heard; hello(); }
       receive(message);
     }
   };
   socket.onclose = () => setTimeout(connect, 1000);
   socket.onerror = () => {};
 }
+// Webots R2027a crashes when a message reaches it while no world is loaded (at its start, or during a reload
+// with this page still open). So the page speaks only when the simulated robot has just been heard: its
+// controller sends a sign of life twice a second.
+let heard = 0, lastHello = 0;
 function send(what, values = {}) {
-  if (socket && socket.readyState === 1)
+  if (socket && socket.readyState === 1 && Date.now() - heard < 700)
     socket.send('robot:' + name + ':' + pack(JSON.stringify({ do: what, ...values })));
 }
 const hello = () => send('hello', { frame });
-setInterval(hello, 1000);
 setInterval(() => {
   const on = Date.now() - lastState < 1500;
   $('link').className = on ? 'on' : '';
@@ -344,6 +376,12 @@ function show() {
   $('open').disabled = s.open; $('close').disabled = !s.open;
   if (document.activeElement !== $('speed')) $('speed').value = [10, 25, 50, 100].includes(s.speed) ? s.speed : 100;
   showParts(s.parts);
+  $('beltcard').hidden = !s.conveyor;
+  if (s.conveyor) $('belttext').textContent = (s.conveyor.running ? `Belt running ${s.conveyor.direction < 0 ? 'backward' : 'forward'} at ${s.conveyor.speed} %` : 'Belt stopped')
+    + ' · IR sensor DI5: ' + (s.conveyor.part_at_sensor ? 'LOW, a part is at the sensor' : 'HIGH, no part at the sensor');
+  $('mirrortext').textContent = s.mirror.text;
+  $('mirrorstart').disabled = s.mirror.on; $('mirrorstop').disabled = !s.mirror.on;
+  if (s.mirror.on && document.activeElement !== $('mirrorip')) $('mirrorip').value = s.mirror.ip;
 
   const lists = JSON.stringify([s.frames, s.poses, s.workspaces, s.frame]);
   if (lists !== shownLists) {
@@ -420,6 +458,13 @@ $('speed').onchange = () => send('speed', { percent: +$('speed').value });
 $('clear').onclick = () => send('clear_collision');
 $('savepose').onclick = () => send('save_pose', { name: $('posename').value });
 $('clearsheet').onclick = () => send('clear_sheet');
+$('beltpart').onclick = () => send('belt_part');
+$('beltrun').onclick = () => send('belt', { on: true, speed: +$('beltspeed').value });
+$('beltback').onclick = () => send('belt', { on: true, speed: +$('beltspeed').value, backward: true });
+$('beltstop').onclick = () => send('belt', { on: false });
+$('mirrorip').value = localStorage.getItem('ned2.mirrorip') || '';
+$('mirrorstart').onclick = () => { localStorage.setItem('ned2.mirrorip', $('mirrorip').value); send('mirror', { on: true, ip: $('mirrorip').value }); };
+$('mirrorstop').onclick = () => send('mirror', { on: false });
 $('jaws').onclick = () => send('between_jaws');
 $('push').onclick = () => send('push_sheet');
 for (const id of ['sx', 'sy', 'st']) $(id).addEventListener('input', () => { sheetTouched = true; });
@@ -500,6 +545,13 @@ const COMMANDS = {
     ['repeat until nothing is found', 'while True:\n    found, shape, color = robot.vision_pick("W1")\n    if not found:\n        break\n    robot.place(PoseObject(0.0, -0.25, 0.01, 0.0, 1.57, -1.57))'],
     ['if … else', 'if color == ObjectColor.RED:\n    print("red")\nelse:\n    print("not red")'],
     ['catch a refused command', 'try:\n    robot.move(PoseObject(0.25, 0.0, 0.20, 0.0, 1.57, 0.0))\nexcept NiryoRobotException as error:\n    print("The robot refused:", error)'],
+  ],
+  'Conveyor belt and IR sensor': [
+    ['activate the conveyor', 'conveyor = robot.set_conveyor()'],
+    ['run the belt', 'robot.run_conveyor(conveyor, speed=50, direction=ConveyorDirection.FORWARD)'],
+    ['stop the belt', 'robot.stop_conveyor(conveyor)'],
+    ['is a part at the IR sensor?', 'part_there = robot.digital_read(PinID.DI5) == PinState.LOW'],
+    ['run until a part reaches the sensor', 'robot.run_conveyor(conveyor, speed=50, direction=ConveyorDirection.FORWARD)\nwhile robot.digital_read(PinID.DI5) == PinState.HIGH:\n    robot.wait(0.05)\nrobot.stop_conveyor(conveyor)'],
   ],
   'Light and signals': [
     ['light ring in one colour', 'robot.led_ring_solid([0, 255, 0])'],

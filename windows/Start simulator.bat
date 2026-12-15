@@ -19,4 +19,6 @@ if not defined WEBOTS (
   pause
   exit /b 1
 )
-start "" "%WEBOTS%" "%HERE%worlds\ned2.wbt"
+set "WORLD=%~1"
+if not defined WORLD set "WORLD=ned2.wbt"
+start "" "%WEBOTS%" "%HERE%worlds\%WORLD%"

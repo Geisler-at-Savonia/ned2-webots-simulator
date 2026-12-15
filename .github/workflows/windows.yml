@@ -108,4 +108,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          gh release create $env:GITHUB_REF_NAME ned2-simulator-windows.zip --title "Ned2 simulator $env:GITHUB_REF_NAME" --notes "For Windows: install Webots R2027a, unzip ned2-simulator-windows.zip, double-click **Start simulator.bat**. Python and PyNiryo are inside. Test in Webots on GitHub's Windows machine: ${{ steps.webots.outcome }}."
+          gh release create $env:GITHUB_REF_NAME ned2-simulator-windows.zip --title "Ned2 simulator $env:GITHUB_REF_NAME" --notes "For Windows: install Webots R2027a, unzip ned2-simulator-windows.zip, double-click **Start simulator.bat** (or **Start simulator with conveyor.bat**). Python and PyNiryo are inside. Test in Webots on GitHub's Windows machine: ${{ steps.webots.outcome }}."

@@ -20,8 +20,10 @@ except ImportError:
 
 import kinematics as arm
 from controller import Keyboard, Supervisor
+from conveyor import Conveyor
+from mirror import Mirror
 from network import Server
-from panel import Panel
+from panel import Panel, address
 from niryo_vision.enums import ObjectColor, ObjectShape
 from niryo_vision.image_processing import MarkersNotFoundError, NoShapeFoundError, detect_object, post_process
 
@@ -35,7 +37,9 @@ HELP = """Click into the 3D view, then use these keys:
   1 to 6   put this part on the sheet, at a random place
   0        take all parts off the sheet
   G        put the last part between the jaws (gripper down at the table)
-  S        push the sheet a few millimetres, as if somebody bumped it; press again to put it back"""
+  S        push the sheet a few millimetres, as if somebody bumped it; press again to put it back
+  P        open the control panel in the web browser
+  B        put the next part on the start of the conveyor belt (in the world with a conveyor)"""
 
 
 class RobotError(Exception):
@@ -43,6 +47,8 @@ class RobotError(Exception):
 
 
 class Ned2(Supervisor):
+    Error = RobotError
+
     def __init__(self):
         super().__init__()
         self.dt = int(self.getBasicTimeStep())
@@ -76,18 +82,28 @@ class Ned2(Supervisor):
         self.analog = {"AI1": 0.0, "AI2": 0.0, "AO1": 0.0, "AO2": 0.0}
         self.poses, self.trajectories, self.workspaces, self.frames = {}, {}, {}, {}
 
+        self.conveyor = None
+        self.mirror = Mirror()
         self.step(self.dt)
         self.goal = np.array([sensor.getValue() for sensor in self.sensors])
         self.teach_sheet()
         self.follow([self.goal, HOME])
         self.move_fingers(OPEN)
         self.parts_at_start = {n: self.part_place(n) for n in PART_NUMBERS if self.getFromDef(f"PART_{n}")}
+        self.conveyor = Conveyor(self)
         self.commands = {name[4:].upper(): getattr(self, name) for name in dir(self) if name.startswith("cmd_")}
 
     # ------------------------------------------------------------------ time and movement
     def tick(self):
         if self.step(self.dt) == -1:
             sys.exit(0)
+        if self.conveyor:
+            self.conveyor.step()
+        real = self.mirror.latest()
+        if real:                            # following a real robot: show its joint angles
+            self.goal = np.clip(real, [low for low, _ in arm.LIMITS], [high for _, high in arm.LIMITS])
+            for motor, value in zip(self.motors, self.goal):
+                motor.setPosition(float(value))
         if self.panel:
             self.panel.poll()
 
@@ -98,6 +114,11 @@ class Ned2(Supervisor):
 
     def joints(self):
         return np.array([sensor.getValue() for sensor in self.sensors])
+
+    def tool_place(self):
+        """Where the tool tip is in the world."""
+        at = arm.forward(self.joints(), self.tcp)[:3, 3]
+        return np.array(self.getSelf().getOrientation()).reshape(3, 3) @ at + self.getSelf().getPosition()
 
     def follow(self, points):
         """Move through these joint positions without stopping. Raises RobotError when something is in the way."""
@@ -149,6 +170,9 @@ class Ned2(Supervisor):
         """`where` is a 4x4 pose or a list of six joint angles."""
         if self.collision:
             raise RobotError("The arm has hit something. Call robot.clear_collision_detected() first.")
+        if self.mirror.on:
+            raise RobotError(f"The simulator is following the real robot at {self.mirror.ip}, so it takes no moves. "
+                             "Stop following in the control panel first.")
         if not isinstance(where, np.ndarray) or where.shape != (4, 4):
             self.check_joints(where)
             self.follow([self.goal, where])
@@ -349,6 +373,10 @@ class Ned2(Supervisor):
         rows = [[(0.10 + d, y) for d in steps] for y in (0.22, -0.22, 0.34, -0.34)] + [[(-0.22, d - 0.125) for d in steps]]
         markers = self.sheet_markers()
         middle = np.mean(markers, axis=0)[:2] if markers else np.array([9.0, 9.0])
+        belt = self.conveyor.footprint() if self.conveyor and self.conveyor.exists else None
+        if belt:                            # the belt lies along x: stay away from its strip of the table
+            rows = [row for row in rows if all(abs(y - belt[0][1]) > 0.14 or abs(x - belt[0][0]) > belt[1] + 0.03
+                                               for x, y in row)]
         row = next((row for row in rows if all(np.hypot(*np.subtract(spot, middle)) > 0.17 for spot in row)), rows[0])
         for n, (x, y) in zip(self.parts_at_start, row):
             self.put_part(n, x, y, LYING, 0)
@@ -391,7 +419,7 @@ class Ned2(Supervisor):
             self.held_key = key
             return
         self.held_key = key
-        if key & Keyboard.KEY and chr(key & Keyboard.KEY) in "0123456789GS" and key < 128:
+        if key & Keyboard.KEY and chr(key & Keyboard.KEY) in "0123456789GSBP" and key < 128:
             name = chr(key)
             if name == "0":
                 self.clear_sheet()
@@ -399,6 +427,14 @@ class Ned2(Supervisor):
                 self.part_between_jaws(self.last_part)
             elif name == "S":
                 self.push_sheet()
+            elif name == "P":
+                import webbrowser
+                webbrowser.open(address(self.getName()))
+            elif name == "B":
+                try:
+                    self.conveyor.put_part(self.last_part % len(self.parts_at_start) + 1)
+                except RobotError as error:
+                    print(error)
             elif int(name) in self.parts_at_start:
                 self.part_at_random(int(name))
 
@@ -684,10 +720,29 @@ class Ned2(Supervisor):
         return [40.0, "ned2", True, "''", False, False, names, ["simulated"] * 6, [35] * 6, [12.0] * 6, [0] * 6]
 
     def cmd_get_connected_conveyors_id(self):
-        return [[]]
+        return [["ID_1"] if self.conveyor.connected else []]
 
     def cmd_set_conveyor(self):
-        return ["NONE"]
+        if not self.conveyor.exists or self.conveyor.connected:
+            return ["NONE"]                 # PyNiryo then asks for the conveyors that are already known
+        self.conveyor.connected = True
+        return ["ID_1"]
+
+    def cmd_unset_conveyor(self, conveyor_id):
+        self.conveyor.running = self.conveyor.connected = False
+
+    def cmd_control_conveyor(self, conveyor_id, on, speed, direction):
+        if str(conveyor_id) not in ("ID_1", "-1"):
+            raise RobotError(f"There is no conveyor {conveyor_id}. The simulator has one: ConveyorID.ID_1.")
+        self.conveyor.control(on in (True, "TRUE", "True", 1), speed, -1 if str(direction) in ("BACKWARD", "-1") else 1)
+
+    def cmd_get_conveyors_feedback(self):
+        c = self.conveyor
+        return [{"conveyor_id": "ID_1", "direction": c.direction, "connection_state": True, "running": c.running,
+                 "speed": c.speed}] if c.connected else []
+
+    def cmd_sim_put_part_on_belt(self, n):
+        self.conveyor.put_part(int(n))
 
     # camera and sheet
     def cmd_get_image_compressed(self):
@@ -808,13 +863,9 @@ class Ned2(Supervisor):
         pass
 
     # things this simulator does not have
-    def no_conveyor(self, *rest):
-        raise RobotError("The simulator has no conveyor belt yet. This part only works on the real robot.")
-
     def no_other_tool(self, *rest):
         raise RobotError("The simulated robot has the gripper, not the vacuum pump or the electromagnet.")
 
-    cmd_control_conveyor = cmd_unset_conveyor = cmd_get_conveyors_feedback = no_conveyor
     cmd_pull_air_vacuum_pump = cmd_push_air_vacuum_pump = cmd_setup_electromagnet = no_other_tool
     cmd_activate_electromagnet = cmd_deactivate_electromagnet = no_other_tool
 
@@ -886,7 +937,7 @@ def main():
         sys.exit(f"Port {port} is already in use. Is a second simulator open? Close it and reload the world.")
     print(f'The simulated Ned2 is ready. In your program: NiryoRobot("127.0.0.1"){"" if port == 40001 else f", port {port}"}')
     print(HELP)
-    print("Control panel: right-click the robot > Show Robot Window.")
+    print(f"Control panel: press P in the 3D view, or right-click the robot > Show Robot Window, or open {address(robot.getName())}")
     robot.panel = Panel(robot, port, RobotError)
     while True:
         robot.tick()

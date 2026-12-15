@@ -22,6 +22,13 @@ AXES = ("x", "y", "z", "roll", "pitch", "yaw")
 MOVES = ("jog_joint", "jog_pose", "home", "gripper", "go_to_pose", "go_to_saved")    # dropped while the arm is still moving
 
 
+def address(robot_name):
+    """The panel's web address. Webots serves it on its own port, which is the name of its temporary folder."""
+    folder = os.path.basename(os.environ.get("WEBOTS_INSTANCE_PATH", "").rstrip("/\\"))
+    port = folder if folder.isdigit() else "1234"
+    return f"http://localhost:{port}/robot_windows/ned2_panel/ned2_panel.html?name={robot_name}"
+
+
 class Panel:
     def __init__(self, robot, port, error_type):
         self.robot, self.port, self.RobotError = robot, port, error_type
@@ -63,7 +70,10 @@ class Panel:
         while not self.output.empty():
             self.send("output", text=self.output.get())
         now = time.time()
-        if now - self.sent > 0.1 and now - self.heard < 3:
+        if now - self.sent > 0.5 and now - self.heard >= 3:
+            self.sent = now
+            self.send("ready")              # sign of life: an open page answers this with "hello"
+        elif now - self.sent > 0.1 and now - self.heard < 3:
             self.sent = now
             self.send("state", **self.state())
 
@@ -92,6 +102,8 @@ class Panel:
             "parts": sorted(robot.parts_at_start),
             "sheet": sheet,
             "port": self.port,
+            "conveyor": robot.conveyor.state() if robot.conveyor.exists else None,
+            "mirror": {"on": robot.mirror.on, "ip": robot.mirror.ip, "text": robot.mirror.text},
         }
 
     # ------------------------------------------------------------------ doing what the page asks
@@ -147,6 +159,29 @@ class Panel:
 
     def do_part(self, m):
         self.robot.part_at_random(int(m["n"]))
+
+    def do_belt_part(self, m):
+        robot = self.robot
+        on_belt = {n for n, _, _ in robot.conveyor.parts_on_belt()}
+        free = [n for n in sorted(robot.parts_at_start) if n not in on_belt]
+        n = int(m["part"]) if m.get("part") else next((n for n in free if n > robot.last_part), free[0] if free else 0)
+        if not n:
+            raise self.RobotError("All parts are on the belt already.")
+        robot.conveyor.put_part(n)
+
+    def do_belt(self, m):
+        belt = self.robot.conveyor
+        belt.connected = True               # the panel's buttons work like the buttons on the real conveyor box
+        belt.control(bool(m.get("on")), int(m.get("speed", belt.speed)), -1 if m.get("backward") else 1)
+
+    def do_mirror(self, m):
+        ip = str(m.get("ip", "")).strip()
+        if not m.get("on"):
+            self.robot.mirror.stop()
+        elif not ip or any(c not in "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:" for c in ip):
+            raise self.RobotError("Type the real robot's IP address first, for example 10.10.10.10")
+        else:
+            self.robot.mirror.start(ip)
 
     def do_clear_sheet(self, m):
         self.robot.clear_sheet()

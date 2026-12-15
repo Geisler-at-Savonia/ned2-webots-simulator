@@ -20,5 +20,5 @@ if [ -z "$WEBOTS" ] || [ ! -x "$WEBOTS" ]; then
   read -r -p "Press Enter to close."
   exit 1
 fi
-nohup "$WEBOTS" "$PWD/worlds/ned2.wbt" >/dev/null 2>&1 &
+nohup "$WEBOTS" "$PWD/worlds/${1:-ned2.wbt}" >/dev/null 2>&1 &
 echo "Webots is starting. You can close this window."

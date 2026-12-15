@@ -1,0 +1,167 @@
+#VRML_SIM R2027a utf8
+# A Niryo Ned2 on a table with the vision sheet and six parts, plus a conveyor belt with IR sensor. See ../README.md
+
+EXTERNPROTO "../protos/Ned2.proto"
+
+WorldInfo {
+  info [
+    "Simulated Niryo Ned2. It answers PyNiryo programs on 127.0.0.1."
+  ]
+  title "Niryo Ned2"
+  basicTimeStep 8
+  contactProperties [
+    ContactProperties { material1 "jaw" material2 "part" coulombFriction [ 2 ] bounce 0 softCFM 0.001 }
+    ContactProperties { material1 "part" coulombFriction [ 0.6 ] bounce 0 softCFM 0.0001 }
+    ContactProperties { material1 "part" material2 "belt" coulombFriction [ 0 ] bounce 0 softCFM 0.0001 }
+  ]
+}
+Viewpoint {
+  orientation -0.21853 0.07261 0.97313 2.51615
+  position 0.96 -0.6 0.62
+  near 0.02
+}
+Background { skyColor [ 0.80 0.84 0.88 ] luminosity 1.1 }
+DirectionalLight { ambientIntensity 0.6 direction 0.35 0.45 -1 intensity 1.6 castShadows TRUE }
+DEF TABLE Solid {
+  children [
+    Pose { translation 0.15 0 -0.015 children [ DEF TOP Shape { appearance PBRAppearance { baseColor 0.62 0.56 0.48 roughness 0.8 metalness 0 } geometry Box { size 0.9 0.8 0.03 } } ] }
+    Pose { translation 0.56 0.36 -0.39 children [ Shape { appearance DEF METAL PBRAppearance { baseColor 0.35 0.37 0.4 roughness 0.6 metalness 0 } geometry Box { size 0.04 0.04 0.72 } } ] }
+    Pose { translation 0.56 -0.36 -0.39 children [ Shape { appearance USE METAL geometry Box { size 0.04 0.04 0.72 } } ] }
+    Pose { translation -0.26 0.36 -0.39 children [ Shape { appearance USE METAL geometry Box { size 0.04 0.04 0.72 } } ] }
+    Pose { translation -0.26 -0.36 -0.39 children [ Shape { appearance USE METAL geometry Box { size 0.04 0.04 0.72 } } ] }
+  ]
+  name "table"
+  boundingObject Pose { translation 0.15 0 -0.015 children [ USE TOP ] }
+}
+Solid {
+  translation 0 0 -0.75
+  children [ DEF FLOOR Shape { appearance PBRAppearance { baseColor 0.75 0.76 0.77 roughness 1 metalness 0 } geometry Plane { size 6 6 } } ]
+  name "floor"
+  boundingObject USE FLOOR
+}
+# The vision sheet. The markers' positions are saved in the robot as workspace "W1".
+# Move or turn the sheet and the robot still believes it lies here, as on the real table.
+DEF SHEET Solid {
+  translation 0.28 0 0.0005
+  children [
+    Shape {
+      appearance PBRAppearance { baseColorMap ImageTexture { url "textures/workspace_1.jpg" repeatS FALSE repeatT FALSE filtering 4 } roughness 1 metalness 0 }
+      geometry IndexedFaceSet {
+        coord Coordinate { point [ -0.105 0.105 0, -0.105 -0.105 0, 0.105 -0.105 0, 0.105 0.105 0 ] }
+        texCoord TextureCoordinate { point [ 0 0, 1 0, 1 1, 0 1 ] }
+        coordIndex [ 0 1 2 3 -1 ]
+        texCoordIndex [ 0 1 2 3 -1 ]
+      }
+      castShadows FALSE
+    }
+  ]
+  name "vision sheet W1"
+}
+DEF PART_1 Solid {
+  translation 0.315 -0.045 0.006
+  rotation 0 0 1 0.35
+  children [
+    DEF SHAPE_1 Shape {
+      appearance PBRAppearance { baseColor 0.80 0.06 0.06 roughness 0.6 metalness 0 }
+      geometry Box { size 0.03 0.03 0.012 }
+    }
+  ]
+  name "1 red square"
+  contactMaterial "part"
+  boundingObject USE SHAPE_1
+  physics Physics { density 1200 }
+}
+DEF PART_2 Solid {
+  translation 0.1 -0.22 0.006
+  rotation 0 0 1 0
+  children [
+    DEF SHAPE_2 Shape {
+      appearance PBRAppearance { baseColor 0.05 0.50 0.16 roughness 0.6 metalness 0 }
+      geometry Box { size 0.03 0.03 0.012 }
+    }
+  ]
+  name "2 green square"
+  contactMaterial "part"
+  boundingObject USE SHAPE_2
+  physics Physics { density 1200 }
+}
+DEF PART_3 Solid {
+  translation 0.245 0.02 0.006
+  rotation 0 0 1 -0.5
+  children [
+    DEF SHAPE_3 Shape {
+      appearance PBRAppearance { baseColor 0.05 0.20 0.75 roughness 0.6 metalness 0 }
+      geometry Box { size 0.03 0.03 0.012 }
+    }
+  ]
+  name "3 blue square"
+  contactMaterial "part"
+  boundingObject USE SHAPE_3
+  physics Physics { density 1200 }
+}
+DEF PART_4 Solid {
+  translation 0.15 -0.22 0.006
+  rotation 0 0 1 0
+  children [
+    DEF SHAPE_4 Shape {
+      appearance PBRAppearance { baseColor 0.80 0.06 0.06 roughness 0.6 metalness 0 }
+      geometry Cylinder { radius 0.015 height 0.012 subdivision 48 }
+    }
+  ]
+  name "4 red circle"
+  contactMaterial "part"
+  boundingObject USE SHAPE_4
+  physics Physics { density 1200 }
+}
+DEF PART_5 Solid {
+  translation 0.315 0.05 0.006
+  rotation 0 0 1 0
+  children [
+    DEF SHAPE_5 Shape {
+      appearance PBRAppearance { baseColor 0.05 0.50 0.16 roughness 0.6 metalness 0 }
+      geometry Cylinder { radius 0.015 height 0.012 subdivision 48 }
+    }
+  ]
+  name "5 green circle"
+  contactMaterial "part"
+  boundingObject USE SHAPE_5
+  physics Physics { density 1200 }
+}
+DEF PART_6 Solid {
+  translation 0.2 -0.22 0.006
+  rotation 0 0 1 0
+  children [
+    DEF SHAPE_6 Shape {
+      appearance PBRAppearance { baseColor 0.05 0.20 0.75 roughness 0.6 metalness 0 }
+      geometry Cylinder { radius 0.015 height 0.012 subdivision 48 }
+    }
+  ]
+  name "6 blue circle"
+  contactMaterial "part"
+  boundingObject USE SHAPE_6
+  physics Physics { density 1200 }
+}
+DEF CONVEYOR Solid {
+  translation 0.24 0.30 0
+  rotation 0 0 1 3.141593
+  children [
+    Pose { translation 0 0 0.0295 children [ Shape { appearance PBRAppearance { baseColor 0.30 0.31 0.33 roughness 0.5 metalness 0.2 } geometry Box { size 0.74 0.20 0.059 } } ] }
+    Pose { translation 0 0 0.0595 children [ Shape { appearance PBRAppearance { baseColorMap ImageTexture { url "textures/belt.png" } textureTransform DEF BELT_TEXTURE TextureTransform { scale 7 1 } roughness 0.9 metalness 0 } geometry Box { size 0.70 0.14 0.001 } } ] }
+    Pose { translation 0 0.08 0.064 children [ Shape { appearance PBRAppearance { baseColor 0.30 0.31 0.33 roughness 0.5 metalness 0.2 } geometry Box { size 0.74 0.02 0.008 } } ] }
+    Pose { translation 0 -0.08 0.064 children [ Shape { appearance PBRAppearance { baseColor 0.30 0.31 0.33 roughness 0.5 metalness 0.2 } geometry Box { size 0.74 0.02 0.008 } } ] }
+    Pose { translation -0.39 0 0.035 children [ Shape { appearance PBRAppearance { baseColor 0.08 0.08 0.09 roughness 0.6 metalness 0 } geometry Box { size 0.04 0.20 0.07 } } ] }
+    Pose { translation 0.12 0.097 0.075 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.25 0.80 roughness 0.6 metalness 0 } geometry Box { size 0.02 0.014 0.03 } } ] }
+    Pose { translation 0.12 -0.097 0.075 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.25 0.80 roughness 0.6 metalness 0 } geometry Box { size 0.02 0.014 0.03 } } ] }
+  ]
+  name "conveyor belt with IR sensor"
+  contactMaterial "belt"
+  boundingObject Group {
+    children [
+      Pose { translation 0 0 0.03 children [ Box { size 0.74 0.20 0.06 } ] }
+      Pose { translation 0 0.08 0.064 children [ Box { size 0.74 0.02 0.008 } ] }
+      Pose { translation 0 -0.08 0.064 children [ Box { size 0.74 0.02 0.008 } ] }
+    ]
+  }
+}
+Ned2 {
+}
