@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ned2 control panel</title>
+<style>
+  :root { --ink: #16181d; --soft: #5d6470; --line: #d9dde3; --paper: #f4f5f7; --card: #fff; --blue: #1c56d6;
+          --blue-soft: #e8effd; --red: #c62828; --green: #1b7f3b; --amber: #9a6200; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink);
+         background: var(--paper); }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--card);
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  #link { font-size: 12.5px; color: var(--soft); display: flex; align-items: center; gap: 6px; }
+  #link i { width: 9px; height: 9px; border-radius: 50%; background: #b9bec7; display: inline-block; }
+  #link.on i { background: var(--green); }
+  #status { margin-left: auto; font-size: 12.5px; color: var(--soft); }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; padding: 12px 16px 40px;
+         max-width: 1200px; margin: 0 auto; align-items: start; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 14px; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--soft); margin: 0 0 10px; }
+  h3 { font-size: 13px; margin: 14px 0 6px; }
+  p.hint { color: var(--soft); font-size: 12.5px; margin: 6px 0 0; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 5px 10px; cursor: pointer;
+           min-height: 30px; }
+  button:hover { border-color: #aab1bd; }
+  button:active { background: var(--blue-soft); }
+  button.main { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button.danger { color: var(--red); }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible
+    { outline: 2px solid var(--blue); outline-offset: 1px; }
+  select, input[type=text], input[type=number] { border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px;
+           min-height: 30px; background: #fff; }
+  input[type=number] { width: 76px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .row + .row { margin-top: 8px; }
+  .grow { flex: 1; min-width: 90px; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 3px 4px; }
+  td.name { color: var(--soft); width: 54px; }
+  td.value { white-space: nowrap; font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, Consolas, monospace; text-align: right;
+             width: 96px; }
+  td.second { white-space: nowrap; color: var(--soft); font-variant-numeric: tabular-nums; text-align: right; width: 70px; font-size: 12.5px; }
+  td.jog { text-align: right; white-space: nowrap; }
+  td.jog button { width: 34px; padding: 0; font-weight: 600; }
+  .bar { height: 4px; background: var(--paper); border-radius: 2px; position: relative; min-width: 40px; }
+  .bar i { position: absolute; top: -2px; width: 3px; height: 8px; background: var(--blue); border-radius: 1px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; min-height: 28px; padding: 3px 9px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.sel { background: var(--blue-soft); color: var(--blue); font-weight: 600; }
+  code.copy { display: block; background: var(--paper); border-radius: 7px; padding: 7px 9px; font-size: 12.5px;
+              font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+  #banner { display: none; margin: 12px 16px 0; padding: 9px 12px; border-radius: 8px; background: #fdecea;
+            border: 1px solid #f3b7b1; color: #7a1c15; max-width: 1168px; }
+  #banner.show { display: flex; gap: 10px; align-items: center; }
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: #fff;
+           padding: 9px 14px; border-radius: 8px; max-width: min(92vw, 720px); display: none; z-index: 9; }
+  #toast.error { background: #8f1d16; }
+  textarea#code { width: 100%; min-height: 300px; border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+           font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; tab-size: 4; resize: vertical; white-space: pre;
+           overflow: auto; }
+  pre#out { background: #14161a; color: #e6e8eb; border-radius: 8px; padding: 10px; min-height: 90px; max-height: 300px;
+            overflow: auto; margin: 8px 0 0; font: 12.5px/1.45 ui-monospace, Menlo, Consolas, monospace;
+            white-space: pre-wrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--paper); border-radius: 14px;
+          padding: 2px 4px 2px 10px; font-size: 12.5px; }
+  .chip button { border: 0; background: none; min-height: 22px; padding: 0 6px; color: var(--soft); }
+  .part { width: 38px; padding: 0; font-weight: 600; }
+  .sq { border-radius: 4px; } .ci { border-radius: 50%; }
+  .dot { width: 14px; height: 14px; display: inline-block; vertical-align: -2px; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #e8eaed; --soft: #9aa2ae; --line: #343a44; --paper: #15171b; --card: #1e2126; --blue: #6c9bff;
+            --blue-soft: #233252; }
+    button, select, input[type=text], input[type=number], textarea#code { background: #262a31; }
+    button.main { color: #0c1220; }
+    #banner { background: #3a1614; border-color: #6d2a25; color: #ffcdc8; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ned2 control panel</h1>
+  <span id="link"><i></i><span>not connected</span></span>
+  <span id="status"></span>
+</header>
+<div id="banner"><span>The arm has hit something and stopped.</span>
+  <button id="clear">Clear the collision</button></div>
+
+<main>
+  <section>
+    <h2>Position of the tool</h2>
+    <div class="row">
+      <label for="frame">Seen from</label>
+      <select id="frame" class="grow"></select>
+    </div>
+    <table id="pose" style="margin-top:8px"></table>
+    <h3>As a line for your program</h3>
+    <code class="copy" id="poseline"></code>
+    <div class="row" style="margin-top:6px">
+      <button data-copy="poseline">Copy</button>
+      <button data-insert="poseline">Put into the program</button>
+    </div>
+    <code class="copy" id="jointline" style="margin-top:8px"></code>
+    <div class="row" style="margin-top:6px">
+      <button data-copy="jointline">Copy</button>
+      <button data-insert="jointline">Put into the program</button>
+    </div>
+    <h3>Save this position on the robot</h3>
+    <div class="row">
+      <input type="text" id="posename" class="grow" placeholder="name, e.g. above_tray" aria-label="Name of the pose">
+      <button id="savepose">Save</button>
+    </div>
+    <div class="chips" id="poses" style="margin-top:8px"></div>
+  </section>
+
+  <section>
+    <h2>Move by hand</h2>
+    <div class="row">
+      <span>Step</span>
+      <span class="seg" id="dist"><button data-v="0.001">1 mm</button><button data-v="0.01" class="sel">1 cm</button><button data-v="0.05">5 cm</button></span>
+      <span class="seg" id="angle"><button data-v="1">1°</button><button data-v="5" class="sel">5°</button><button data-v="15">15°</button></span>
+    </div>
+    <h3>Tool, along the axes of “<span id="jogframe">the robot base</span>”</h3>
+    <table id="jogpose"></table>
+    <h3>Joints</h3>
+    <table id="jogjoints"></table>
+    <div class="row" style="margin-top:10px">
+      <button id="home">Home position</button>
+      <button id="open">Open gripper</button>
+      <button id="close">Close gripper</button>
+      <label style="margin-left:auto">Speed <select id="speed"><option>10</option><option>25</option><option>50</option><option selected>100</option></select> %</label>
+    </div>
+    <p class="hint">Hold a button to keep moving. A move the arm can't do is refused with the reason.</p>
+  </section>
+
+  <section>
+    <h2>Parts</h2>
+    <div class="row" id="parts"></div>
+    <div class="row">
+      <button id="clearsheet">Take all parts off the sheet</button>
+      <button id="jaws">Put the last part between the jaws</button>
+    </div>
+    <p class="hint">A part lands at a random place on the sheet. “Between the jaws” needs the gripper open and down at the table.</p>
+
+    <h2 style="margin-top:18px">Vision sheet and workspace</h2>
+    <div class="row">
+      <label>x <input type="number" id="sx" step="0.01"> m</label>
+      <label>y <input type="number" id="sy" step="0.01"> m</label>
+      <label>turned <input type="number" id="st" step="5"> °</label>
+    </div>
+    <div class="row">
+      <label for="wsname">Workspace name</label>
+      <input type="text" id="wsname" value="W1" style="width:90px">
+    </div>
+    <div class="row">
+      <button id="moveteach" class="main">Move the sheet and teach it</button>
+      <button id="moveonly">Move only</button>
+      <button id="teach">Teach where it lies</button>
+    </div>
+    <div class="row">
+      <button id="push">Bump the sheet a few millimetres</button>
+      <span id="pushed" style="color:var(--amber)"></span>
+    </div>
+    <p class="hint">x and y are the middle of the sheet, seen from the robot's base. “Teach” is what you do on the real robot
+      when you show it the four markers. After “Move only” or a bump the robot still believes the old place, so camera
+      picks land beside the parts.</p>
+    <div class="chips" id="workspaces" style="margin-top:8px"></div>
+  </section>
+
+  <section class="wide">
+    <h2>Program</h2>
+    <div class="row">
+      <button id="run" class="main">▶ Run</button>
+      <button id="stop" class="danger" disabled>■ Stop</button>
+      <button id="openfile">Open file…</button>
+      <button id="savefile">Save as file</button>
+      <button id="example">Start again from the example</button>
+      <input type="file" id="file" accept=".py,text/x-python,text/plain" hidden>
+    </div>
+    <textarea id="code" spellcheck="false" style="margin-top:8px" aria-label="Your Python program"></textarea>
+    <pre id="out" aria-live="polite">The output of your program appears here.</pre>
+    <p class="hint">The program is kept in this browser. Save it as a file before you close Webots for the day. The same
+      file runs on the real robot when you change the IP address.</p>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const AXES = ['x', 'y', 'z', 'roll', 'pitch', 'yaw'];
+const EXAMPLE = `from pyniryo import *
+
+robot = NiryoRobot("127.0.0.1")       # the simulator. Real robot: "169.254.200.200" (cable) or "10.10.10.10" (its Wi-Fi)
+robot.calibrate_auto()
+robot.update_tool()
+
+# Positions in metres, angles in radians. Pitch 1.57 = gripper straight down.
+robot.move(PoseObject(0.25, 0.0, 0.20, 0.0, 1.57, 0.0))
+print("The tool is at", robot.get_pose())
+
+robot.move_to_home_pose()
+robot.close_connection()
+`;
+const pack = text => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+const unpack = text => new TextDecoder().decode(Uint8Array.from(atob(text), c => c.charCodeAt(0)));
+const name = decodeURIComponent((location.search.match(/[?&]name=([^&]*)/) || [, 'Ned2'])[1]);
+
+// ---------------------------------------------------------------- the link to Webots
+let socket = null, state = null, lastState = 0, frame = localStorage.getItem('ned2.frame') || '';
+function connect() {
+  const cut = location.href.indexOf('/robot_windows/');
+  const url = (cut > 0 ? location.href.slice(0, cut + 1) : location.origin + '/').replace(/^http/, 'ws');
+  socket = new WebSocket(url);
+  socket.onopen = () => { socket.send('robot:' + name + ':init robot window'); hello(); };
+  socket.onmessage = event => {
+    for (const line of String(event.data).split(/\r?\n/)) {
+      if (!line.startsWith('robot:')) continue;
+      let outer;
+      try { outer = JSON.parse(line.slice(6)); } catch (e) { continue; }
+      if (outer.name !== name) continue;
+      let message;
+      try { message = JSON.parse(unpack(outer.message)); } catch (e) { continue; }
+      receive(message);
+    }
+  };
+  socket.onclose = () => setTimeout(connect, 1000);
+  socket.onerror = () => {};
+}
+function send(what, values = {}) {
+  if (socket && socket.readyState === 1)
+    socket.send('robot:' + name + ':' + pack(JSON.stringify({ do: what, ...values })));
+}
+const hello = () => send('hello', { frame });
+setInterval(hello, 1000);
+setInterval(() => {
+  const on = Date.now() - lastState < 1500;
+  $('link').className = on ? 'on' : '';
+  $('link').lastElementChild.textContent = on ? 'connected to the simulator'
+    : 'not connected. Is the simulation running (not paused) in Webots?';
+}, 500);
+
+function receive(m) {
+  if (m.kind === 'state') { state = m; lastState = Date.now(); show(); }
+  else if (m.kind === 'error') toast(m.text, true);
+  else if (m.kind === 'note') toast(m.text);
+  else if (m.kind === 'output') {
+    const out = $('out');
+    if (m.clear) out.textContent = '';
+    out.textContent += m.text;
+    out.scrollTop = out.scrollHeight;
+  }
+}
+let toastTimer = 0;
+function toast(text, error) {
+  const t = $('toast');
+  t.textContent = text; t.className = error ? 'error' : ''; t.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.style.display = 'none'; }, error ? 9000 : 5000);
+}
+
+// ---------------------------------------------------------------- building the tables once
+const UNIT = a => 'xyz'.includes(a) ? 'm' : 'rad';
+$('pose').innerHTML = AXES.map(a => `<tr><td class="name">${a}</td><td class="value" id="p_${a}"></td>
+  <td class="second" id="p2_${a}"></td></tr>`).join('');
+$('jogpose').innerHTML = AXES.map(a => `<tr><td class="name">${a}</td><td class="value" id="j_${a}"></td>
+  <td class="second">${UNIT(a)}</td><td class="jog"><button data-jog="${a}" data-sign="-1" aria-label="${a} minus">−</button>
+  <button data-jog="${a}" data-sign="1" aria-label="${a} plus">+</button></td></tr>`).join('');
+$('jogjoints').innerHTML = [0, 1, 2, 3, 4, 5].map(n => `<tr><td class="name">joint ${n + 1}</td>
+  <td class="value" id="q_${n}"></td><td class="second" id="q2_${n}"></td>
+  <td><div class="bar"><i id="qb_${n}"></i></div></td>
+  <td class="jog"><button data-joint="${n}" data-sign="-1" aria-label="joint ${n + 1} minus">−</button>
+  <button data-joint="${n}" data-sign="1" aria-label="joint ${n + 1} plus">+</button></td></tr>`).join('');
+
+const COLOURS = ['#cc2a2a', '#1f8a3b', '#1d4fc4'];
+let builtParts = '';
+function showParts(parts) {
+  const key = parts.join();
+  if (key === builtParts) return;
+  builtParts = key;
+  $('parts').innerHTML = parts.map(n => `<button class="part" data-part="${n}" title="Put part ${n} on the sheet">
+    <span class="dot ${n <= 3 ? 'sq' : 'ci'}" style="background:${COLOURS[(n - 1) % 3]}"></span></button>`).join('');
+}
+
+// ---------------------------------------------------------------- showing the state
+const fix = (v, digits) => (Math.abs(v) < 0.5 * 10 ** -digits ? 0 : v).toFixed(digits);
+const deg = v => fix(v * 180 / Math.PI, 1) + '°';
+let shownLists = '', sheetTouched = false;
+function show() {
+  const s = state;
+  AXES.forEach((a, i) => {
+    const linear = i < 3;
+    $('p_' + a).textContent = fix(s.pose[i], linear ? 4 : 3) + (linear ? ' m' : ' rad');
+    $('p2_' + a).textContent = linear ? fix(s.pose[i] * 1000, 1) + ' mm' : deg(s.pose[i]);
+    $('j_' + a).textContent = fix(s.pose[i], linear ? 4 : 3);
+  });
+  s.joints.forEach((q, n) => {
+    $('q_' + n).textContent = fix(q, 3) + ' rad';
+    $('q2_' + n).textContent = deg(q);
+    const [low, high] = s.limits[n];
+    $('qb_' + n).style.left = `calc(${Math.max(0, Math.min(1, (q - low) / (high - low))) * 100}% - 1px)`;
+  });
+  const p = s.pose.map((v, i) => fix(v, i < 3 ? 4 : 3)).join(', ');
+  $('poseline').textContent = s.frame
+    ? `PoseObject(${p}, metadata=PoseMetadata.v2(frame="${s.frame}"))` : `PoseObject(${p})`;
+  $('jointline').textContent = `JointsPosition(${s.joints.map(q => fix(q, 3)).join(', ')})`;
+  $('jogframe').textContent = s.frame || 'the robot base';
+  $('banner').className = s.collision ? 'show' : '';
+  $('status').textContent = (s.running ? 'program running · ' : '') + (s.moving ? 'moving' : 'ready')
+    + (s.port !== 40001 ? ' · port ' + s.port : '');
+  $('run').disabled = s.running; $('stop').disabled = !s.running;
+  $('open').disabled = s.open; $('close').disabled = !s.open;
+  if (document.activeElement !== $('speed')) $('speed').value = [10, 25, 50, 100].includes(s.speed) ? s.speed : 100;
+  showParts(s.parts);
+
+  const lists = JSON.stringify([s.frames, s.poses, s.workspaces, s.frame]);
+  if (lists !== shownLists) {
+    shownLists = lists;
+    $('frame').innerHTML = '<option value="">the robot base</option>' + s.frames.map(f =>
+      `<option value="${f}"${f === s.frame ? ' selected' : ''}>${s.workspaces.includes(f) ? 'workspace' : 'frame'} ${f}</option>`).join('');
+    $('poses').innerHTML = s.poses.map(n => `<span class="chip">${n}
+      <button data-delpose="${n}" aria-label="Delete pose ${n}">✕</button></span>`).join('');
+    $('workspaces').innerHTML = s.workspaces.map(n => `<span class="chip">workspace ${n}
+      ${n === 'W1' ? '' : `<button data-delws="${n}" aria-label="Delete workspace ${n}">✕</button>`}</span>`).join('');
+  }
+  if (s.sheet) {
+    if (!sheetTouched && ![$('sx'), $('sy'), $('st')].includes(document.activeElement)) {
+      $('sx').value = fix(s.sheet.x, 3); $('sy').value = fix(s.sheet.y, 3); $('st').value = fix(s.sheet.turn, 0);
+    }
+    $('pushed').textContent = s.sheet.pushed ? 'The sheet is bumped. Click again to put it back.' : '';
+  }
+}
+
+// ---------------------------------------------------------------- buttons
+for (const id of ['dist', 'angle'])
+  $(id).addEventListener('click', e => {
+    if (e.target.tagName !== 'BUTTON') return;
+    for (const b of $(id).children) b.classList.toggle('sel', b === e.target);
+  });
+const step = id => parseFloat($(id).querySelector('.sel').dataset.v);
+function jog(button) {
+  const sign = parseFloat(button.dataset.sign);
+  if (button.dataset.joint !== undefined)
+    send('jog_joint', { joint: +button.dataset.joint, by: sign * step('angle') * Math.PI / 180 });
+  else {
+    const axis = button.dataset.jog;
+    send('jog_pose', { axis, frame, by: sign * ('xyz'.includes(axis) ? step('dist') : step('angle') * Math.PI / 180) });
+  }
+}
+let held = 0;
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button[data-jog], button[data-joint]');
+  if (!b) return;
+  jog(b);
+  clearInterval(held);
+  held = setInterval(() => jog(b), 180);
+});
+for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, () => clearInterval(held));
+document.addEventListener('keydown', e => {
+  const b = e.target.closest && e.target.closest('button[data-jog], button[data-joint]');
+  if (b && (e.key === 'Enter' || e.key === ' ') && !e.repeat) jog(b);
+});
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.copy) navigator.clipboard.writeText($(d.copy).textContent).then(() => toast('Copied.'),
+    () => toast('Copying is not allowed here. Select the line and copy it by hand.', true));
+  else if (d.insert) insert($(d.insert).textContent);
+  else if (d.part) send('part', { n: +d.part });
+  else if (d.delpose) send('delete_pose', { name: d.delpose });
+  else if (d.delws) send('delete_workspace', { name: d.delws });
+});
+$('frame').onchange = () => { frame = $('frame').value; localStorage.setItem('ned2.frame', frame); hello(); };
+$('home').onclick = () => send('home');
+$('open').onclick = () => send('gripper', { open: true });
+$('close').onclick = () => send('gripper', { open: false });
+$('speed').onchange = () => send('speed', { percent: +$('speed').value });
+$('clear').onclick = () => send('clear_collision');
+$('savepose').onclick = () => send('save_pose', { name: $('posename').value });
+$('clearsheet').onclick = () => send('clear_sheet');
+$('jaws').onclick = () => send('between_jaws');
+$('push').onclick = () => send('push_sheet');
+for (const id of ['sx', 'sy', 'st']) $(id).addEventListener('input', () => { sheetTouched = true; });
+const sheetValues = teach => ({ x: +$('sx').value, y: +$('sy').value, turn: +$('st').value, teach, name: $('wsname').value });
+$('moveteach').onclick = () => { send('move_sheet', sheetValues(true)); sheetTouched = false; };
+$('moveonly').onclick = () => { send('move_sheet', sheetValues(false)); sheetTouched = false; };
+$('teach').onclick = () => send('teach_sheet', { name: $('wsname').value });
+
+// ---------------------------------------------------------------- the program
+const code = $('code');
+code.value = localStorage.getItem('ned2.program') || EXAMPLE;
+code.addEventListener('input', () => localStorage.setItem('ned2.program', code.value));
+code.addEventListener('keydown', e => {
+  if (e.key === 'Tab') { e.preventDefault(); insert('    ', true); }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('run').click(); }
+});
+function insert(text, raw) {
+  const start = code.selectionStart, end = code.selectionEnd;
+  let piece = text;
+  if (!raw) {                       // a whole line, indented like the line the cursor is in
+    const lineStart = code.value.lastIndexOf('\n', start - 1) + 1;
+    const indent = code.value.slice(lineStart).match(/^[ \t]*/)[0];
+    const atLineStart = code.value.slice(lineStart, start).trim() === '';
+    piece = (atLineStart ? '' : '\n' + indent) + `robot.move(${text})\n` + (atLineStart ? indent : '');
+  }
+  code.setRangeText(piece, start, end, 'end');
+  localStorage.setItem('ned2.program', code.value);
+  code.focus();
+  if (!raw) toast('Added to the program as a robot.move(...) line.');
+}
+$('run').onclick = () => { $('out').textContent = 'Starting…\n'; send('run', { code: code.value }); };
+$('stop').onclick = () => send('stop');
+$('example').onclick = () => {
+  if (code.value.trim() === '' || confirm('Replace the program in the editor with the example?')) {
+    code.value = EXAMPLE; localStorage.setItem('ned2.program', code.value);
+  }
+};
+$('openfile').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const f = $('file').files[0];
+  if (!f) return;
+  code.value = await f.text(); localStorage.setItem('ned2.program', code.value); $('file').value = '';
+};
+$('savefile').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([code.value], { type: 'text/x-python' }));
+  a.download = 'my_program.py'; a.click(); URL.revokeObjectURL(a.href);
+};
+
+connect();
+</script>
+</body>
+</html>

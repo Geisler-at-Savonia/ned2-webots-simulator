@@ -127,6 +127,7 @@ Robot {{
   controller IS controller
   controllerArgs IS controllerArgs
   supervisor TRUE
+  window "ned2_panel"
   model "Niryo Ned2"
   children [
 """ + "\n".join(base) + """

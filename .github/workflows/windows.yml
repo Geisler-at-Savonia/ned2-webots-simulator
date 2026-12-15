@@ -1,0 +1,88 @@
+name: Windows download
+
+# Builds ned2-simulator-windows.zip: this repository plus a Python that already has PyNiryo.
+# A tag like v0.2 also publishes the zip as a release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PYTHON_VERSION: "3.12.10"
+  WEBOTS_VERSION: "R2027a"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Put the files together
+        shell: pwsh
+        run: |
+          $out = "ned2-simulator"
+          New-Item -ItemType Directory $out | Out-Null
+          Copy-Item controllers, examples, plugins, protos, tools, worlds, LICENSE, README.md -Destination $out -Recurse
+          Copy-Item windows\*.bat -Destination $out
+
+          Invoke-WebRequest "https://www.python.org/ftp/python/$env:PYTHON_VERSION/python-$env:PYTHON_VERSION-embed-amd64.zip" -OutFile python.zip
+          Expand-Archive python.zip "$out\python"
+          # Without this file the Python behaves like an installed one: it reads PYTHONPATH,
+          # which Webots uses to hand over its own modules, and it finds Lib\site-packages.
+          Remove-Item "$out\python\python*._pth"
+          Invoke-WebRequest "https://bootstrap.pypa.io/get-pip.py" -OutFile get-pip.py
+          & "$out\python\python.exe" get-pip.py --no-warn-script-location
+          & "$out\python\python.exe" -m pip install --no-warn-script-location pyniryo
+          & "$out\python\python.exe" -c "import pyniryo, cv2, numpy; print('pyniryo', pyniryo.__version__ if hasattr(pyniryo, '__version__') else '', 'cv2', cv2.__version__, 'numpy', numpy.__version__)"
+          Get-ChildItem $out -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+
+      - name: Try it in Webots on this Windows machine
+        id: webots
+        continue-on-error: true
+        timeout-minutes: 25
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/cyberbotics/webots/releases/download/$env:WEBOTS_VERSION/webots-${env:WEBOTS_VERSION}_setup.exe" -OutFile webots_setup.exe
+          Start-Process .\webots_setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/ALLUSERS" -Wait
+          $webots = "$env:ProgramFiles\Webots\msys64\mingw64\bin\webots.exe"
+          if (-not (Test-Path $webots)) { throw "Webots was not installed where expected" }
+          $here = (Resolve-Path ned2-simulator).Path
+          $env:PATH = "$here\python;$env:PATH"
+          $env:PYTHONDONTWRITEBYTECODE = "1"
+          $p = Start-Process $webots -ArgumentList "--batch", "--mode=fast", "--minimize", "--no-rendering", "--stdout", "--stderr", "`"$here\worlds\ned2.wbt`"" -PassThru -RedirectStandardOutput webots.log -RedirectStandardError webots.err
+          $ready = $false
+          foreach ($i in 1..120) {
+            Start-Sleep 2
+            if ((Test-NetConnection 127.0.0.1 -Port 40001 -WarningAction SilentlyContinue).TcpTestSucceeded) { $ready = $true; break }
+            if ($p.HasExited) { break }
+          }
+          if ($ready) { & "$here\python\python.exe" "$here\tools\selftest.py"; $code = $LASTEXITCODE } else { $code = 99 }
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          Write-Host "----- Webots output"; Get-Content webots.log, webots.err -ErrorAction SilentlyContinue | Select-Object -Last 60
+          Get-ChildItem $here -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+          if ($code -ne 0) { throw "The test in Webots did not pass (code $code)" }
+
+      - name: Note the result of the Webots test
+        shell: pwsh
+        run: |
+          "Test in Webots on Windows: ${{ steps.webots.outcome }}" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive ned2-simulator ned2-simulator-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ned2-simulator-windows
+          path: ned2-simulator-windows.zip
+
+      - name: Publish as a release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release create $env:GITHUB_REF_NAME ned2-simulator-windows.zip --title "Ned2 simulator $env:GITHUB_REF_NAME" --notes "For Windows: install Webots R2027a, unzip ned2-simulator-windows.zip, double-click **Start simulator.bat**. Python and PyNiryo are inside. Test in Webots on GitHub's Windows machine: ${{ steps.webots.outcome }}."

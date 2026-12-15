@@ -21,6 +21,7 @@ except ImportError:
 import kinematics as arm
 from controller import Keyboard, Supervisor
 from network import Server
+from panel import Panel
 from niryo_vision.enums import ObjectColor, ObjectShape
 from niryo_vision.image_processing import MarkersNotFoundError, NoShapeFoundError, detect_object, post_process
 
@@ -45,6 +46,7 @@ class Ned2(Supervisor):
     def __init__(self):
         super().__init__()
         self.dt = int(self.getBasicTimeStep())
+        self.panel = None
         self.motors = [self.getDevice(f"joint_{n}") for n in range(1, 7)]
         self.sensors = [self.getDevice(f"joint_{n}_sensor") for n in range(1, 7)]
         self.fingers = [self.getDevice(f"finger_{n}") for n in (1, 2)]
@@ -86,6 +88,8 @@ class Ned2(Supervisor):
     def tick(self):
         if self.step(self.dt) == -1:
             sys.exit(0)
+        if self.panel:
+            self.panel.poll()
 
     def wait(self, seconds):
         end = self.getTime() + seconds
@@ -264,17 +268,23 @@ class Ned2(Supervisor):
         self.frames[name] = {"matrix": self.frame_from_points(points[0], points[3], points[1]), "text": "",
                              "workspace": True}
 
-    def teach_sheet(self):
-        """Save the four markers as workspace W1, as if somebody had shown them to the robot."""
+    def sheet_markers(self):
+        """Where the four markers really are, seen from the robot's base. None in a world without a sheet."""
         sheet = self.getFromDef("SHEET")
         if sheet is None:
-            return
+            return None
         # Marker centres, measured in the picture of the sheet (metres from its middle)
         corners = [(0.08724, 0.08726), (0.08725, -0.08702), (-0.08701, -0.08702), (-0.08701, 0.08726)]
         turn, at = np.array(sheet.getOrientation()).reshape(3, 3), np.array(sheet.getPosition())
         base, spot = np.array(self.getSelf().getOrientation()).reshape(3, 3), np.array(self.getSelf().getPosition())
         points = [base.T @ (turn @ np.array([x, y, 0]) + at - spot) for x, y in corners]
-        self.save_workspace("W1", [[p[0], p[1], 0.0] for p in points])
+        return [np.array([p[0], p[1], 0.0]) for p in points]
+
+    def teach_sheet(self, name="W1"):
+        """Save the four markers as a workspace, as if somebody had shown them to the robot."""
+        points = self.sheet_markers()
+        if points:
+            self.save_workspace(name, points)
 
     def workspace(self, name):
         if name not in self.workspaces:
@@ -334,12 +344,18 @@ class Ned2(Supervisor):
         self.last_part = n
 
     def clear_sheet(self):
-        for row, n in enumerate(self.parts_at_start):
-            self.put_part(n, 0.10 + 0.05 * row, 0.22, LYING, 0)
+        """Park all parts in a row on the table, away from the sheet."""
+        steps = [0.05 * n for n in range(len(self.parts_at_start))]
+        rows = [[(0.10 + d, y) for d in steps] for y in (0.22, -0.22, 0.34, -0.34)] + [[(-0.22, d - 0.125) for d in steps]]
+        markers = self.sheet_markers()
+        middle = np.mean(markers, axis=0)[:2] if markers else np.array([9.0, 9.0])
+        row = next((row for row in rows if all(np.hypot(*np.subtract(spot, middle)) > 0.17 for spot in row)), rows[0])
+        for n, (x, y) in zip(self.parts_at_start, row):
+            self.put_part(n, x, y, LYING, 0)
         self.last_part = 1
 
     def part_at_random(self, n):
-        p = self.workspace("W1")
+        p = self.sheet_markers()
         others = [self.part_place(other)[0][:2] for other in self.parts_at_start if other != n]
         for _ in range(200):
             x, y = self.random.uniform(0.15, 0.85, 2)
@@ -804,7 +820,7 @@ class Ned2(Supervisor):
 
     # only in the simulator: what the keys do, for test programs
     def cmd_sim_put_part(self, n, x, y, turn=0.0):
-        p = self.workspace("W1")
+        p = self.sheet_markers()
         at = p[0] + x * (p[1] - p[0]) + y * (p[3] - p[0])
         self.put_part(n, at[0], at[1], LYING, turn)
 
@@ -870,9 +886,12 @@ def main():
         sys.exit(f"Port {port} is already in use. Is a second simulator open? Close it and reload the world.")
     print(f'The simulated Ned2 is ready. In your program: NiryoRobot("127.0.0.1"){"" if port == 40001 else f", port {port}"}')
     print(HELP)
+    print("Control panel: double-click the robot in the 3D view (or right-click it > Show Robot Window).")
+    robot.panel = Panel(robot, port, RobotError)
     while True:
         robot.tick()
         robot.read_keys()
+        robot.panel.work()
         if not server.jobs.empty():
             request, send = server.jobs.get()
             send(robot.answer(request))

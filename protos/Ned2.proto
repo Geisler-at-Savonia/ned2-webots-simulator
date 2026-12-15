@@ -22,6 +22,7 @@ PROTO Ned2 [
     controller IS controller
     controllerArgs IS controllerArgs
     supervisor TRUE
+    window "ned2_panel"
     model "Niryo Ned2"
     children [
       Pose { rotation -1 0 0 1.5708 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.19 0.68 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/base_link.stl" } castShadows FALSE } ] }
