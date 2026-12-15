@@ -1,0 +1,146 @@
+"""Writes ../protos/Ned2.proto from the numbers in Niryo's URDF (ned_ros v5.9.0, niryo_ned2.urdf.xacro).
+
+Run it after changing a number here:  python tools/make_proto.py   (needs numpy)
+"""
+import numpy as np
+from math import cos, sin, pi, radians, atan2, sqrt
+from pathlib import Path
+
+def rpy(r, p, y):
+    cr, sr, cp, sp, cy, sy = cos(r), sin(r), cos(p), sin(p), cos(y), sin(y)
+    return np.array([[cy*cp, cy*sp*sr-sy*cr, cy*sp*cr+sy*sr], [sy*cp, sy*sp*sr+cy*cr, sy*sp*cr-cy*sr], [-sp, cp*sr, cp*cr]])
+H = pi/2
+def aa(r, p=None, y=None):
+    R = r if p is None else rpy(r, p, y); a = np.arccos(np.clip((np.trace(R)-1)/2, -1, 1))
+    if a < 1e-9: return "0 0 1 0"
+    if abs(a-pi) < 1e-6:
+        M = (R+np.eye(3))/2; i = int(np.argmax(np.diag(M))); v = M[i]/sqrt(M[i, i])
+    else: v = np.array([R[2,1]-R[1,2], R[0,2]-R[2,0], R[1,0]-R[0,1]])/(2*np.sin(a))
+    return " ".join(f"{x:.6g}" for x in (*v, a))
+f3 = lambda v: " ".join(f"{x:.6g}" for x in v)
+BLUE, GREY, DARK = "0.02 0.19 0.68", "0.55 0.57 0.6", "0.05 0.05 0.06"
+def look(c, rough=0.55): return f"PBRAppearance {{ baseColor {c} roughness {rough} metalness 0 }}"
+def mesh(file, r, c): return f'Pose {{ rotation {aa(*r)} children [ Shape {{ appearance {look(c)} geometry Mesh {{ url "meshes/{file}.stl" }}{" castShadows FALSE" if file=="base_link" else ""} }} ] }}'
+def box(t, s): return f"Pose {{ translation {f3(t)} children [ Box {{ size {f3(s)} }} ] }}"
+def cyl(t, r, h, rot=(0,0,0)): return f"Pose {{ translation {f3(t)} rotation {aa(*rot)} children [ Cylinder {{ radius {r} height {h} }} ] }}"
+def phys(m, com): return f"physics Physics {{ density -1 mass {m} centerOfMass [ {f3(com)} ] }}"
+
+# name, origin xyz, rpy, mass, centre of mass, mesh, mesh rpy, colour, collision shapes, limits (deg), torque (Nm)
+L = [
+ ("shoulder", (0,0,.1013), (0,0,0), .351, (-.032,.008,.031), "shoulder_link", (0,0,-H), BLUE, [cyl((0,0,.055), .062, .1)], (-171.88,171.88), 30),
+ ("arm", (0,0,.065), (H,0,0), 1.084, (-.001,.086,.004), "arm_link", (0,pi,0), BLUE, [box((0,.11,0), (.09,.3,.09))], (-105.0,34.96), 30),
+ ("elbow", (.012,.221,0), (0,0,H), .221, (-.02,.037,0), "elbow_link", (0,pi,-H), BLUE, [box((-.01,.0,0), (.07,.07,.055))], (-76.78,85.5), 30),
+ ("forearm", (.0325,-.065,0), (H,0,0), .357, (-.005,0,.081), "forearm_link", (0,0,-H), BLUE, [cyl((0,.0,.075), .03, .13)], (-119.75,119.75), 12),
+ ("wrist", (0,0,.17), (-H,0,0), .42, (-.005,.01,0), "wrist_link", (0,0,0), BLUE, [box((-.01,0,-.003), (.05,.034,.048))], (-110.01,110.17), 12),
+ ("hand", (.00925,-.0197,0), (H,0,0), .1, (0,0,.03), "hand_link", (0,0,-H), GREY, [], (-144.96,144.96), 12),
+]
+D = .0285                    # flange: 28.5 mm in front of joint 6
+G = (-.007, 0, D+.003)       # gripper base on the flange
+TIP = D+.003+.0796           # fingertips
+GAP = .01034                 # half of the jaw opening when the finger joint is at 0
+
+def finger(n, s):
+    y = s*GAP
+    return f"""SliderJoint {{
+  jointParameters JointParameters {{ axis 0 {s} 0 minStop -0.0103 maxStop 0.0102 }}
+  device [
+    LinearMotor {{ name "finger_{n}" maxVelocity 0.05 acceleration -1 maxForce 20 minPosition -0.0102 maxPosition 0.0101 controlPID 60 0 0 }}
+    PositionSensor {{ name "finger_{n}_sensor" resolution -1 }}
+  ]
+  endPoint Solid {{
+    translation {f3((.00755, y, TIP))}
+    name "finger {n}"
+    contactMaterial "jaw"
+    children [ {mesh(f"mors_{n}", (0,0,0), "0.12 0.12 0.13")} ]
+    boundingObject {box((-.00575, s*.0045, -.0150), (.0215,.009,.030))}
+    {phys(.04, (-.005, s*.0067, -.024))}
+  }}
+}}"""
+
+# On the real Ned2 "up" in the picture points away from the gripper, the wide side lies across the sheet
+# (photo of NiryoStudio, course material), so the view is turned a quarter turn against the URDF.
+CAM = rpy(0,0,-H+radians(13)) @ rpy(-H,0,0)
+assert (CAM[:,2] @ [1,0,0]) > 0.9
+camera = f"""Pose {{
+  translation 0.051 -0.008 0 rotation {aa(CAM)}
+  children [
+    Shape {{ appearance {look(DARK)} geometry Box {{ size 0.009 0.037 0.037 }} }}
+    Pose {{ translation 0.005 0 0 rotation 0 1 0 1.5708 children [ Shape {{ appearance {look("0.02 0.02 0.03", .1)} geometry Cylinder {{ radius 0.008 height 0.003 }} }} ] }}
+    Camera {{ translation 0.0075 0 0 name "camera" fieldOfView 1.21 width 640 height 480 near 0.01 far 2 antiAliasing TRUE noise IS cameraNoise }}
+  ]
+}}"""
+gripper = [f"Pose {{ translation {f3(G)} rotation {aa(-H,0,0)} children [ {mesh('base_gripper_1', (0,0,0), DARK)} ] }}", finger(1, 1), finger(2, -1)]
+grip_col = [box((0,0,.015), (.021,.021,.03)), box((-.007,0,D+.003+.022), (.03,.058,.044))]
+
+def solid(i):
+    n, xyz, r, m, com, me, mr, col, shapes, lim, tq = L[i]
+    kids = [mesh(me, mr, col)]
+    if n == "wrist": kids.append(camera)
+    if n == "hand": kids += gripper; shapes = grip_col
+    if i+1 < len(L): kids.append(solid(i+1))
+    R = rpy(*r); ax = R[:, 2]
+    body = "\n".join(kids)
+    return f"""HingeJoint {{
+  jointParameters HingeJointParameters {{ axis {f3(ax)} anchor {f3(xyz)} }}
+  device [
+    RotationalMotor {{ name "joint_{i+1}" maxVelocity 3.2 acceleration -1 maxTorque {tq} minPosition {radians(lim[0]):.4f} maxPosition {radians(lim[1]):.4f} controlPID 100 0 0 }}
+    PositionSensor {{ name "joint_{i+1}_sensor" resolution -1 }}
+  ]
+  endPoint Solid {{
+    translation {f3(xyz)}
+    rotation {aa(*r)}
+    name "{n}"
+    children [
+{body}
+    ]
+    boundingObject Group {{ children [ {" ".join(shapes)} ] }}
+    {phys(m, com)}
+  }}
+}}"""
+
+base = [mesh("base_link", (-H,0,0), BLUE),
+ f"""LED {{
+  translation 0 0 0.0925 name "led_ring" gradual TRUE color [ ]
+  children [ Shape {{ appearance PBRAppearance {{ baseColor 0.75 0.75 0.75 roughness 0.4 metalness 0 emissiveIntensity 1.5 }} geometry Cylinder {{ radius 0.0785 height 0.004 top FALSE bottom FALSE subdivision 64 }} }} ]
+}}""", solid(0)]
+out = f"""#VRML_SIM R2027a utf8
+# license: GNU General Public License v3.0 (see ../LICENSE)
+# license url: https://www.gnu.org/licenses/gpl-3.0.html
+# Niryo Ned2 with Gripper 1 and camera (vision set).
+# Lengths, joint limits, weights and the 3D models come from Niryo's ned_ros v5.9.0
+# (https://github.com/NiryoRobotics/ned_ros, GPL-3.0). The collision shapes are simplified boxes and cylinders.
+# The camera sits where it is on a side-view photo of our Ned2 (42 mm from the gripper axis, tilted 13 degrees);
+# Niryo's file has it 29 mm away, where the gripper would hide part of the sheet.
+PROTO Ned2 [
+  field SFVec3f    translation 0 0 0
+  field SFRotation rotation    0 0 1 0
+  field SFString   name        "Ned2"
+  field SFString   controller  "ned2_pyniryo"
+  field MFString   controllerArgs []
+  field SFFloat    cameraNoise 0.008
+]
+{{
+Robot {{
+  translation IS translation
+  rotation IS rotation
+  name IS name
+  controller IS controller
+  controllerArgs IS controllerArgs
+  supervisor TRUE
+  model "Niryo Ned2"
+  children [
+""" + "\n".join(base) + """
+  ]
+  boundingObject Pose { translation 0 0 0.049 children [ Box { size 0.185 0.18 0.098 } ] }
+}
+}
+"""
+depth, lines = 0, []
+for line in out.split("\n"):
+    s = line.strip()
+    if s.startswith("#") or not s: lines.append(s); continue
+    o, c = sum(s.count(x) for x in "{["), sum(s.count(x) for x in "}]")
+    lead = len(s)-len(s.lstrip("}]"))
+    lines.append("  "*max(0, depth-lead)+s); depth += o-c
+assert depth == 0, depth
+Path(__file__).parent.parent.joinpath("protos", "Ned2.proto").write_text("\n".join(lines))

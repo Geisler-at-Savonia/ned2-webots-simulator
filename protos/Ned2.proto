@@ -1,0 +1,176 @@
+#VRML_SIM R2027a utf8
+# license: GNU General Public License v3.0 (see ../LICENSE)
+# license url: https://www.gnu.org/licenses/gpl-3.0.html
+# Niryo Ned2 with Gripper 1 and camera (vision set).
+# Lengths, joint limits, weights and the 3D models come from Niryo's ned_ros v5.9.0
+# (https://github.com/NiryoRobotics/ned_ros, GPL-3.0). The collision shapes are simplified boxes and cylinders.
+# The camera sits where it is on a side-view photo of our Ned2 (42 mm from the gripper axis, tilted 13 degrees);
+# Niryo's file has it 29 mm away, where the gripper would hide part of the sheet.
+PROTO Ned2 [
+  field SFVec3f    translation 0 0 0
+  field SFRotation rotation    0 0 1 0
+  field SFString   name        "Ned2"
+  field SFString   controller  "ned2_pyniryo"
+  field MFString   controllerArgs []
+  field SFFloat    cameraNoise 0.008
+]
+{
+  Robot {
+    translation IS translation
+    rotation IS rotation
+    name IS name
+    controller IS controller
+    controllerArgs IS controllerArgs
+    supervisor TRUE
+    model "Niryo Ned2"
+    children [
+      Pose { rotation -1 0 0 1.5708 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.19 0.68 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/base_link.stl" } castShadows FALSE } ] }
+      LED {
+        translation 0 0 0.0925 name "led_ring" gradual TRUE color [ ]
+        children [ Shape { appearance PBRAppearance { baseColor 0.75 0.75 0.75 roughness 0.4 metalness 0 emissiveIntensity 1.5 } geometry Cylinder { radius 0.0785 height 0.004 top FALSE bottom FALSE subdivision 64 } } ]
+      }
+      HingeJoint {
+        jointParameters HingeJointParameters { axis 0 0 1 anchor 0 0 0.1013 }
+        device [
+          RotationalMotor { name "joint_1" maxVelocity 3.2 acceleration -1 maxTorque 30 minPosition -2.9999 maxPosition 2.9999 controlPID 100 0 0 }
+          PositionSensor { name "joint_1_sensor" resolution -1 }
+        ]
+        endPoint Solid {
+          translation 0 0 0.1013
+          rotation 0 0 1 0
+          name "shoulder"
+          children [
+            Pose { rotation 0 0 -1 1.5708 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.19 0.68 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/shoulder_link.stl" } } ] }
+            HingeJoint {
+              jointParameters HingeJointParameters { axis 0 -1 6.12323e-17 anchor 0 0 0.065 }
+              device [
+                RotationalMotor { name "joint_2" maxVelocity 3.2 acceleration -1 maxTorque 30 minPosition -1.8326 maxPosition 0.6102 controlPID 100 0 0 }
+                PositionSensor { name "joint_2_sensor" resolution -1 }
+              ]
+              endPoint Solid {
+                translation 0 0 0.065
+                rotation 1 0 0 1.5708
+                name "arm"
+                children [
+                  Pose { rotation 0 1 0 3.14159 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.19 0.68 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/arm_link.stl" } } ] }
+                  HingeJoint {
+                    jointParameters HingeJointParameters { axis 0 0 1 anchor 0.012 0.221 0 }
+                    device [
+                      RotationalMotor { name "joint_3" maxVelocity 3.2 acceleration -1 maxTorque 30 minPosition -1.3401 maxPosition 1.4923 controlPID 100 0 0 }
+                      PositionSensor { name "joint_3_sensor" resolution -1 }
+                    ]
+                    endPoint Solid {
+                      translation 0.012 0.221 0
+                      rotation 0 0 1 1.5708
+                      name "elbow"
+                      children [
+                        Pose { rotation 0.707107 0.707107 -8.65956e-17 3.14159 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.19 0.68 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/elbow_link.stl" } } ] }
+                        HingeJoint {
+                          jointParameters HingeJointParameters { axis 0 -1 6.12323e-17 anchor 0.0325 -0.065 0 }
+                          device [
+                            RotationalMotor { name "joint_4" maxVelocity 3.2 acceleration -1 maxTorque 12 minPosition -2.0900 maxPosition 2.0900 controlPID 100 0 0 }
+                            PositionSensor { name "joint_4_sensor" resolution -1 }
+                          ]
+                          endPoint Solid {
+                            translation 0.0325 -0.065 0
+                            rotation 1 0 0 1.5708
+                            name "forearm"
+                            children [
+                              Pose { rotation 0 0 -1 1.5708 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.19 0.68 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/forearm_link.stl" } } ] }
+                              HingeJoint {
+                                jointParameters HingeJointParameters { axis 0 1 6.12323e-17 anchor 0 0 0.17 }
+                                device [
+                                  RotationalMotor { name "joint_5" maxVelocity 3.2 acceleration -1 maxTorque 12 minPosition -1.9200 maxPosition 1.9228 controlPID 100 0 0 }
+                                  PositionSensor { name "joint_5_sensor" resolution -1 }
+                                ]
+                                endPoint Solid {
+                                  translation 0 0 0.17
+                                  rotation -1 0 0 1.5708
+                                  name "wrist"
+                                  children [
+                                    Pose { rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.19 0.68 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/wrist_link.stl" } } ] }
+                                    Pose {
+                                      translation 0.051 -0.008 0 rotation -0.664391 0.528481 -0.528481 1.96874
+                                      children [
+                                        Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.55 metalness 0 } geometry Box { size 0.009 0.037 0.037 } }
+                                        Pose { translation 0.005 0 0 rotation 0 1 0 1.5708 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.02 0.03 roughness 0.1 metalness 0 } geometry Cylinder { radius 0.008 height 0.003 } } ] }
+                                        Camera { translation 0.0075 0 0 name "camera" fieldOfView 1.21 width 640 height 480 near 0.01 far 2 antiAliasing TRUE noise IS cameraNoise }
+                                      ]
+                                    }
+                                    HingeJoint {
+                                      jointParameters HingeJointParameters { axis 0 -1 6.12323e-17 anchor 0.00925 -0.0197 0 }
+                                      device [
+                                        RotationalMotor { name "joint_6" maxVelocity 3.2 acceleration -1 maxTorque 12 minPosition -2.5300 maxPosition 2.5300 controlPID 100 0 0 }
+                                        PositionSensor { name "joint_6_sensor" resolution -1 }
+                                      ]
+                                      endPoint Solid {
+                                        translation 0.00925 -0.0197 0
+                                        rotation 1 0 0 1.5708
+                                        name "hand"
+                                        children [
+                                          Pose { rotation 0 0 -1 1.5708 children [ Shape { appearance PBRAppearance { baseColor 0.55 0.57 0.6 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/hand_link.stl" } } ] }
+                                          Pose { translation -0.007 0 0.0315 rotation -1 0 0 1.5708 children [ Pose { rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/base_gripper_1.stl" } } ] } ] }
+                                          SliderJoint {
+                                            jointParameters JointParameters { axis 0 1 0 minStop -0.0103 maxStop 0.0102 }
+                                            device [
+                                              LinearMotor { name "finger_1" maxVelocity 0.05 acceleration -1 maxForce 20 minPosition -0.0102 maxPosition 0.0101 controlPID 60 0 0 }
+                                              PositionSensor { name "finger_1_sensor" resolution -1 }
+                                            ]
+                                            endPoint Solid {
+                                              translation 0.00755 0.01034 0.1111
+                                              name "finger 1"
+                                              contactMaterial "jaw"
+                                              children [ Pose { rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.12 0.12 0.13 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/mors_1.stl" } } ] } ]
+                                              boundingObject Pose { translation -0.00575 0.0045 -0.015 children [ Box { size 0.0215 0.009 0.03 } ] }
+                                              physics Physics { density -1 mass 0.04 centerOfMass [ -0.005 0.0067 -0.024 ] }
+                                            }
+                                          }
+                                          SliderJoint {
+                                            jointParameters JointParameters { axis 0 -1 0 minStop -0.0103 maxStop 0.0102 }
+                                            device [
+                                              LinearMotor { name "finger_2" maxVelocity 0.05 acceleration -1 maxForce 20 minPosition -0.0102 maxPosition 0.0101 controlPID 60 0 0 }
+                                              PositionSensor { name "finger_2_sensor" resolution -1 }
+                                            ]
+                                            endPoint Solid {
+                                              translation 0.00755 -0.01034 0.1111
+                                              name "finger 2"
+                                              contactMaterial "jaw"
+                                              children [ Pose { rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.12 0.12 0.13 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/mors_2.stl" } } ] } ]
+                                              boundingObject Pose { translation -0.00575 -0.0045 -0.015 children [ Box { size 0.0215 0.009 0.03 } ] }
+                                              physics Physics { density -1 mass 0.04 centerOfMass [ -0.005 -0.0067 -0.024 ] }
+                                            }
+                                          }
+                                        ]
+                                        boundingObject Group { children [ Pose { translation 0 0 0.015 children [ Box { size 0.021 0.021 0.03 } ] } Pose { translation -0.007 0 0.0535 children [ Box { size 0.03 0.058 0.044 } ] } ] }
+                                        physics Physics { density -1 mass 0.1 centerOfMass [ 0 0 0.03 ] }
+                                      }
+                                    }
+                                  ]
+                                  boundingObject Group { children [ Pose { translation -0.01 0 -0.003 children [ Box { size 0.05 0.034 0.048 } ] } ] }
+                                  physics Physics { density -1 mass 0.42 centerOfMass [ -0.005 0.01 0 ] }
+                                }
+                              }
+                            ]
+                            boundingObject Group { children [ Pose { translation 0 0 0.075 rotation 0 0 1 0 children [ Cylinder { radius 0.03 height 0.13 } ] } ] }
+                            physics Physics { density -1 mass 0.357 centerOfMass [ -0.005 0 0.081 ] }
+                          }
+                        }
+                      ]
+                      boundingObject Group { children [ Pose { translation -0.01 0 0 children [ Box { size 0.07 0.07 0.055 } ] } ] }
+                      physics Physics { density -1 mass 0.221 centerOfMass [ -0.02 0.037 0 ] }
+                    }
+                  }
+                ]
+                boundingObject Group { children [ Pose { translation 0 0.11 0 children [ Box { size 0.09 0.3 0.09 } ] } ] }
+                physics Physics { density -1 mass 1.084 centerOfMass [ -0.001 0.086 0.004 ] }
+              }
+            }
+          ]
+          boundingObject Group { children [ Pose { translation 0 0 0.055 rotation 0 0 1 0 children [ Cylinder { radius 0.062 height 0.1 } ] } ] }
+          physics Physics { density -1 mass 0.351 centerOfMass [ -0.032 0.008 0.031 ] }
+        }
+      }
+    ]
+    boundingObject Pose { translation 0 0 0.049 children [ Box { size 0.185 0.18 0.098 } ] }
+  }
+}
