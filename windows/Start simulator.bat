@@ -5,10 +5,14 @@ set "HERE=%~dp0"
 set "PATH=%HERE%python;%HERE%python\Scripts;%PATH%"
 set "PYTHONDONTWRITEBYTECODE=1"
 
-set "WEBOTS=%WEBOTS_HOME%\msys64\mingw64\bin\webotsw.exe"
-if not exist "%WEBOTS%" set "WEBOTS=%ProgramFiles%\Webots\msys64\mingw64\bin\webotsw.exe"
-if not exist "%WEBOTS%" set "WEBOTS=%LOCALAPPDATA%\Programs\Webots\msys64\mingw64\bin\webotsw.exe"
-if not exist "%WEBOTS%" (
+rem Webots R2027a keeps its program in msys64\ucrt64\bin, older versions in msys64\mingw64\bin.
+set "WEBOTS="
+for %%R in ("%WEBOTS_HOME%" "%ProgramFiles%\Webots" "%LOCALAPPDATA%\Programs\Webots") do (
+  for %%B in (ucrt64 mingw64) do (
+    if not defined WEBOTS if exist "%%~R\msys64\%%B\bin\webotsw.exe" set "WEBOTS=%%~R\msys64\%%B\bin\webotsw.exe"
+  )
+)
+if not defined WEBOTS (
   echo Webots was not found on this computer.
   echo Install Webots R2027a from https://github.com/cyberbotics/webots/releases
   echo and start this file again.

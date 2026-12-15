@@ -44,6 +44,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 25
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           Invoke-WebRequest "https://github.com/cyberbotics/webots/releases/download/$env:WEBOTS_VERSION/webots-${env:WEBOTS_VERSION}_setup.exe" -OutFile webots_setup.exe
           $setup = Start-Process .\webots_setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=webots_setup.log" -PassThru
@@ -62,6 +64,11 @@ jobs:
           $webots = $found | Where-Object { $_ -like "*\webots.exe" } | Select-Object -First 1
           if (-not $webots) { Get-Content webots_setup.log -Tail 30 -ErrorAction SilentlyContinue; throw "Webots was not installed where expected" }
           Write-Host "Webots installed: $webots"
+          # GitHub's machines have no graphics card: give Webots a software OpenGL (Mesa)
+          gh release download -R pal1000/mesa-dist-win -p "*-release-msvc.7z" -O mesa.7z
+          7z x mesa.7z -omesa x64\opengl32.dll x64\libgallium_wgl.dll x64\libglapi.dll -y | Out-Null
+          Copy-Item mesa\x64\*.dll (Split-Path $webots) -Force
+          $env:GALLIUM_DRIVER = "llvmpipe"
           $here = (Resolve-Path ned2-simulator).Path
           $env:PATH = "$here\python;$env:PATH"
           $env:PYTHONDONTWRITEBYTECODE = "1"
@@ -73,7 +80,10 @@ jobs:
             if ($p.HasExited) { break }
           }
           if ($ready) { & "$here\python\python.exe" "$here\tools\selftest.py"; $code = $LASTEXITCODE } else { $code = 99 }
-          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          if ($p.HasExited) { Write-Host "Webots ended by itself, exit code $($p.ExitCode)" } else { Stop-Process -Id $p.Id -Force }
+          cmd /c "`"$here\Start simulator.bat`" < nul" ; Start-Sleep 20
+          Write-Host "Started by the .bat file: $((Get-Process webots* -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ProcessName) -join ', ')"
+          Get-Process webots* -ErrorAction SilentlyContinue | Stop-Process -Force
           Write-Host "----- Webots output"; Get-Content webots.log, webots.err -ErrorAction SilentlyContinue | Select-Object -Last 60
           Get-ChildItem $here -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
           if ($code -ne 0) { throw "The test in Webots did not pass (code $code)" }
