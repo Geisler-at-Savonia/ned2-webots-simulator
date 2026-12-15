@@ -52,8 +52,14 @@ jobs:
           foreach ($i in 1..90) {
             Start-Sleep 10
             $done = $setup.HasExited -and -not (Get-Process webots_setup*, webots-*setup* -ErrorAction SilentlyContinue)
-            if ($done) { $webots = $places | ForEach-Object { "$_\msys64\mingw64\bin\webots.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1; break }
+            if ($done) { break }
           }
+          $home2 = [Environment]::GetEnvironmentVariable('WEBOTS_HOME', 'Machine')
+          Write-Host "WEBOTS_HOME after the install: $home2"
+          $places = @($home2) + $places | Where-Object { $_ -and (Test-Path $_) }
+          $found = $places | ForEach-Object { Get-ChildItem $_ -Recurse -Include webots.exe, webotsw.exe -ErrorAction SilentlyContinue } | Select-Object -ExpandProperty FullName
+          $found | ForEach-Object { Write-Host "found: $_" }
+          $webots = $found | Where-Object { $_ -like "*\webots.exe" } | Select-Object -First 1
           if (-not $webots) { Get-Content webots_setup.log -Tail 30 -ErrorAction SilentlyContinue; throw "Webots was not installed where expected" }
           Write-Host "Webots installed: $webots"
           $here = (Resolve-Path ned2-simulator).Path

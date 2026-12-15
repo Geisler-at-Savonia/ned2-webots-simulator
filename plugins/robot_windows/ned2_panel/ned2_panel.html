@@ -36,13 +36,13 @@
     { outline: 2px solid var(--blue); outline-offset: 1px; }
   select, input[type=text], input[type=number] { border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px;
            min-height: 30px; background: #fff; }
-  input[type=number] { width: 76px; }
+  input.num { width: 76px; }
   .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .row + .row { margin-top: 8px; }
   .grow { flex: 1; min-width: 90px; }
   table { border-collapse: collapse; width: 100%; }
   td { padding: 3px 4px; }
-  td.name { color: var(--soft); width: 54px; }
+  td.name { color: var(--soft); width: 54px; white-space: nowrap; }
   td.value { white-space: nowrap; font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, Consolas, monospace; text-align: right;
              width: 96px; }
   td.second { white-space: nowrap; color: var(--soft); font-variant-numeric: tabular-nums; text-align: right; width: 70px; font-size: 12.5px; }
@@ -151,9 +151,9 @@
 
     <h2 style="margin-top:18px">Vision sheet and workspace</h2>
     <div class="row">
-      <label>x <input type="number" id="sx" step="0.01"> m</label>
-      <label>y <input type="number" id="sy" step="0.01"> m</label>
-      <label>turned <input type="number" id="st" step="5"> °</label>
+      <label>x <input type="text" inputmode="decimal" class="num" id="sx"> m</label>
+      <label>y <input type="text" inputmode="decimal" class="num" id="sy"> m</label>
+      <label>turned <input type="text" inputmode="decimal" class="num" id="st"> °</label>
     </div>
     <div class="row">
       <label for="wsname">Workspace name</label>
@@ -274,7 +274,7 @@ $('jogpose').innerHTML = AXES.map(a => `<tr><td class="name">${a}</td><td class=
   <td class="second">${UNIT(a)}</td><td class="jog"><button data-jog="${a}" data-sign="-1" aria-label="${a} minus">−</button>
   <button data-jog="${a}" data-sign="1" aria-label="${a} plus">+</button></td></tr>`).join('');
 $('jogjoints').innerHTML = [0, 1, 2, 3, 4, 5].map(n => `<tr><td class="name">joint ${n + 1}</td>
-  <td class="value" id="q_${n}"></td><td class="second" id="q2_${n}"></td>
+  <td class="value" id="q_${n}"></td><td class="second">rad</td><td class="second" id="q2_${n}"></td>
   <td><div class="bar"><i id="qb_${n}"></i></div></td>
   <td class="jog"><button data-joint="${n}" data-sign="-1" aria-label="joint ${n + 1} minus">−</button>
   <button data-joint="${n}" data-sign="1" aria-label="joint ${n + 1} plus">+</button></td></tr>`).join('');
@@ -302,7 +302,7 @@ function show() {
     $('j_' + a).textContent = fix(s.pose[i], linear ? 4 : 3);
   });
   s.joints.forEach((q, n) => {
-    $('q_' + n).textContent = fix(q, 3) + ' rad';
+    $('q_' + n).textContent = fix(q, 3);
     $('q2_' + n).textContent = deg(q);
     const [low, high] = s.limits[n];
     $('qb_' + n).style.left = `calc(${Math.max(0, Math.min(1, (q - low) / (high - low))) * 100}% - 1px)`;
@@ -390,7 +390,8 @@ $('clearsheet').onclick = () => send('clear_sheet');
 $('jaws').onclick = () => send('between_jaws');
 $('push').onclick = () => send('push_sheet');
 for (const id of ['sx', 'sy', 'st']) $(id).addEventListener('input', () => { sheetTouched = true; });
-const sheetValues = teach => ({ x: +$('sx').value, y: +$('sy').value, turn: +$('st').value, teach, name: $('wsname').value });
+const number = id => parseFloat($(id).value.replace(',', '.'));
+const sheetValues = teach => ({ x: number('sx'), y: number('sy'), turn: number('st'), teach, name: $('wsname').value });
 $('moveteach').onclick = () => { send('move_sheet', sheetValues(true)); sheetTouched = false; };
 $('moveonly').onclick = () => { send('move_sheet', sheetValues(false)); sheetTouched = false; };
 $('teach').onclick = () => send('teach_sheet', { name: $('wsname').value });
