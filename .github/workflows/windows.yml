@@ -46,9 +46,16 @@ jobs:
         shell: pwsh
         run: |
           Invoke-WebRequest "https://github.com/cyberbotics/webots/releases/download/$env:WEBOTS_VERSION/webots-${env:WEBOTS_VERSION}_setup.exe" -OutFile webots_setup.exe
-          Start-Process .\webots_setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/ALLUSERS" -Wait
-          $webots = "$env:ProgramFiles\Webots\msys64\mingw64\bin\webots.exe"
-          if (-not (Test-Path $webots)) { throw "Webots was not installed where expected" }
+          $setup = Start-Process .\webots_setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=webots_setup.log" -PassThru
+          $places = "$env:ProgramFiles\Webots", "$env:LOCALAPPDATA\Programs\Webots"
+          $webots = $null
+          foreach ($i in 1..90) {
+            Start-Sleep 10
+            $done = $setup.HasExited -and -not (Get-Process webots_setup*, webots-*setup* -ErrorAction SilentlyContinue)
+            if ($done) { $webots = $places | ForEach-Object { "$_\msys64\mingw64\bin\webots.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1; break }
+          }
+          if (-not $webots) { Get-Content webots_setup.log -Tail 30 -ErrorAction SilentlyContinue; throw "Webots was not installed where expected" }
+          Write-Host "Webots installed: $webots"
           $here = (Resolve-Path ned2-simulator).Path
           $env:PATH = "$here\python;$env:PATH"
           $env:PYTHONDONTWRITEBYTECODE = "1"

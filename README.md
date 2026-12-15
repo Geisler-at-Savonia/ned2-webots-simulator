@@ -7,39 +7,72 @@ instructions and no licence.
 
 Built 2026-12-15 on a Mac. **Not yet tried on Windows, and not yet compared with a real Ned2.**
 
-## Install (once)
+## Install and start
 
-1. **Webots R2027a**: download the installer from
-   <https://github.com/cyberbotics/webots/releases> and install it. Windows needs no WSL.
-   On a Mac the app is not signed by a registered developer: the first time, right-click
-   the app and choose *Open*.
-2. **Python with PyNiryo**: in a terminal, `pip install pyniryo`. This also installs
-   `numpy` and `opencv`, which the simulator needs.
+**Windows**
 
-## Start
+1. Install **Webots R2027a**: `webots-R2027a_setup.exe` from
+   <https://github.com/cyberbotics/webots/releases>. No WSL is needed.
+2. Download `ned2-simulator-windows.zip` from this repository's *Releases* page and unzip it.
+   Python and PyNiryo are inside; nothing else has to be installed.
+3. Double-click **Start simulator.bat**.
 
-1. Open `worlds/ned2.wbt` (double-click, or in Webots: *File → Open World*). The first
-   start asks for a colour theme; you can untick the box that sends usage data.
-2. The console at the bottom shows `The simulated Ned2 is ready.`
-3. Run a program, for example `examples/first_program.py`, from any editor or terminal.
+`Python for my programs.bat` opens a command window in which `python` is the Python from the
+zip, for running your own files: `python examples\first_program.py`.
 
-In the program, the simulator's address is `127.0.0.1`:
+**Mac and Linux**
+
+1. Install Webots R2027a from the same page. On a Mac the app is not signed by a registered
+   developer: the first time, right-click the app and choose *Open*.
+2. Download this repository and double-click **start-simulator.command** (Linux:
+   `bash start-simulator.command`). The first start installs PyNiryo into the folder `.venv`.
+
+**By hand**, with your own Python: `pip install pyniryo`, then open `worlds/ned2.wbt` in Webots.
+If the console says that Python was not found or that PyNiryo is missing, enter the full path of
+that Python in Webots' preferences under *General → Python command* and reload the world.
+
+The first start of Webots asks for a colour theme; you can untick the box that sends usage data.
+When the console at the bottom shows `The simulated Ned2 is ready.`, the robot waits for programs.
+
+**Check the installation:** `python tools/selftest.py` moves the arm, picks a part with the
+camera and prints `OK` or what failed.
+
+## Your first program
+
+In a program, the simulator's address is `127.0.0.1`:
 
 ```python
 from pyniryo import NiryoRobot
 robot = NiryoRobot("127.0.0.1")      # real robot: "169.254.200.200" (cable) or "10.10.10.10" (its Wi-Fi)
 ```
 
-**If the console says that Python was not found** or that PyNiryo is missing: open Webots'
-preferences, and under *General* enter the full path of the Python that has PyNiryo as
-*Python command* (on a Mac for example `/usr/bin/python3`). Then reload the world.
+Run it from the control panel (below), or from any editor or terminal, for example
+`examples/first_program.py`.
 
 **To start again from the beginning**, reload the world: Ctrl+Shift+R (Mac: Cmd+Shift+R).
-All parts go back to their start places. Saved poses and frames are forgotten.
+All parts and the sheet go back to their start places. Saved poses, frames and workspaces are
+forgotten.
 
-## Your hand: keys in the 3D view
+## The control panel
 
-Click into the 3D view first.
+Double-click the robot in the 3D view, or right-click it and choose *Show Robot Window*. The
+panel opens in your web browser. Its address is
+<http://localhost:1234/robot_windows/ned2_panel/ned2_panel.html?name=Ned2>.
+
+| Part of the panel | What it does |
+|---|---|
+| **Position of the tool** | x, y, z, roll, pitch, yaw, live. *Seen from* switches between the robot base and any workspace or frame. Below it the position as a `PoseObject(...)` and a `JointsPosition(...)` line, to copy or to put into the program. A position can be saved on the robot under a name. |
+| **Move by hand** | Buttons move the tool along x, y, z or turn it, in the frame chosen above, and move single joints. Steps of 1 mm, 1 cm, 5 cm and 1°, 5°, 15°. Home position, gripper, speed. |
+| **Parts** | Puts a part on the sheet, clears the sheet, or puts a part between the jaws. |
+| **Vision sheet and workspace** | Type where the sheet should lie and how far it is turned. *Move the sheet and teach it* also saves it as a workspace under the name given, as showing the four markers does on the real robot. *Move only* and *Bump* leave the robot believing the old place. |
+| **Program** | A small editor with Run and Stop; the program's output appears below it. Open and save `.py` files. Ctrl+Enter runs. |
+
+The panel needs the simulation to run (not paused). The program in the editor is kept in the
+browser, so save it as a file at the end of the day.
+
+## Keys in the 3D view
+
+The same as the panel's part buttons, without leaving Webots. Click into the 3D view first.
 
 | Key | What happens |
 |---|---|
@@ -115,6 +148,11 @@ tried; the browser view and a server were not.
 | `controllers/ned2_pyniryo/ned2_pyniryo.py` | answers the PyNiryo commands and moves the arm |
 | `controllers/ned2_pyniryo/kinematics.py` | joint angles ↔ gripper position, timing of moves |
 | `controllers/ned2_pyniryo/network.py` | reads PyNiryo's messages from the network |
+| `controllers/ned2_pyniryo/panel.py` | the control panel's side in the controller |
+| `plugins/robot_windows/ned2_panel/ned2_panel.html` | the control panel's web page |
+| `tools/selftest.py` | checks an installation |
+| `tools/make_proto.py`, `tools/make_world.py` | write the robot model and the scene; change numbers there, not in the generated files |
+| `windows/`, `start-simulator.command`, `.github/workflows/windows.yml` | start files, and the build of the Windows download |
 | `controllers/ned2_pyniryo/niryo_vision/` | Niryo's image processing, unchanged |
 | `examples/` | two short programs: fixed positions, and sorting with the camera |
 
