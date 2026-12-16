@@ -247,7 +247,8 @@ by Niryo**. "Niryo" and "Ned2" are names of Niryo SAS and only say which robot i
 The repository is under the **GPL-3.0** (see [`LICENSE`](LICENSE)), because it contains parts of Niryo's
 [`ned_ros`](https://github.com/NiryoRobotics/ned_ros) v5.9.0 (GPL-3.0, copyright Niryo):
 
-- `protos/meshes/*.stl`, the 3D models, unchanged; `view3d/model.json` holds the same models in another format
+- `protos/meshes/*.stl`, the 3D models: the links are Niryo's coloured models, split into one file per colour;
+  `view3d/model.json` holds the same models in another format
 - `workspace_1.jpg` in `worlds/textures/` and `view3d/`, the vision sheet, cropped and resized
 - `controllers/ned2_pyniryo/niryo_vision/*.py`, the image processing, unchanged except for the added `__init__.py`
 

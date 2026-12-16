@@ -25,7 +25,13 @@ PROTO Ned2 [
     window "ned2_panel"
     model "Niryo Ned2"
     children [
-      Pose { rotation -1 0 0 1.5708 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.19 0.68 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/base_link.stl" } castShadows FALSE } ] }
+      Pose { rotation 0 0 1 0 children [
+          Shape { appearance PBRAppearance { baseColor 0.03 0.35 0.78 roughness 0.45 metalness 0 } geometry Mesh { url "meshes/base_blue.stl" } castShadows FALSE }
+          Shape { appearance PBRAppearance { baseColor 0.022 0.022 0.026 roughness 0.5 metalness 0 } geometry Mesh { url "meshes/base_dark.stl" } castShadows FALSE }
+          Shape { appearance PBRAppearance { baseColor 0.58 0.59 0.61 roughness 0.35 metalness 0.25 } geometry Mesh { url "meshes/base_metal.stl" } castShadows FALSE }
+          Shape { appearance PBRAppearance { baseColor 0.75 0.75 0.72 roughness 0.5 metalness 0 } geometry Mesh { url "meshes/base_light.stl" } castShadows FALSE }
+          Shape { appearance PBRAppearance { baseColor 0.1 0.35 1 roughness 0.4 metalness 0 } geometry Mesh { url "meshes/base_lamp.stl" } castShadows FALSE }
+        ] }
       LED {
         translation 0 0 0.0925 name "led_ring" gradual TRUE color [ ]
         children [ Shape { appearance PBRAppearance { baseColor 0.75 0.75 0.75 roughness 0.4 metalness 0 emissiveIntensity 1.5 } geometry Cylinder { radius 0.0785 height 0.004 top FALSE bottom FALSE subdivision 64 } } ]
@@ -41,7 +47,10 @@ PROTO Ned2 [
           rotation 0 0 1 0
           name "shoulder"
           children [
-            Pose { rotation 0 0 -1 1.5708 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.19 0.68 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/shoulder_link.stl" } } ] }
+            Pose { rotation 0 0 -1 1.5708 children [
+                Shape { appearance PBRAppearance { baseColor 0.03 0.35 0.78 roughness 0.45 metalness 0 } geometry Mesh { url "meshes/shoulder_blue.stl" } }
+                Shape { appearance PBRAppearance { baseColor 0.022 0.022 0.026 roughness 0.5 metalness 0 } geometry Mesh { url "meshes/shoulder_dark.stl" } }
+              ] }
             HingeJoint {
               jointParameters HingeJointParameters { axis 0 -1 6.12323e-17 anchor 0 0 0.065 }
               device [
@@ -53,7 +62,11 @@ PROTO Ned2 [
                 rotation 1 0 0 1.5708
                 name "arm"
                 children [
-                  Pose { rotation 0 1 0 3.14159 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.19 0.68 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/arm_link.stl" } } ] }
+                  Pose { rotation 0 1 0 3.14159 children [
+                      Shape { appearance PBRAppearance { baseColor 0.03 0.35 0.78 roughness 0.45 metalness 0 } geometry Mesh { url "meshes/arm_blue.stl" } }
+                      Shape { appearance PBRAppearance { baseColor 0.022 0.022 0.026 roughness 0.5 metalness 0 } geometry Mesh { url "meshes/arm_dark.stl" } }
+                      Shape { appearance PBRAppearance { baseColor 0.58 0.59 0.61 roughness 0.35 metalness 0.25 } geometry Mesh { url "meshes/arm_metal.stl" } }
+                    ] }
                   HingeJoint {
                     jointParameters HingeJointParameters { axis 0 0 1 anchor 0.012 0.221 0 }
                     device [
@@ -65,7 +78,10 @@ PROTO Ned2 [
                       rotation 0 0 1 1.5708
                       name "elbow"
                       children [
-                        Pose { rotation 0.707107 0.707107 -8.65956e-17 3.14159 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.19 0.68 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/elbow_link.stl" } } ] }
+                        Pose { rotation 0.707107 0.707107 -8.65956e-17 3.14159 children [
+                            Shape { appearance PBRAppearance { baseColor 0.022 0.022 0.026 roughness 0.5 metalness 0 } geometry Mesh { url "meshes/elbow_dark.stl" } }
+                            Shape { appearance PBRAppearance { baseColor 0.58 0.59 0.61 roughness 0.35 metalness 0.25 } geometry Mesh { url "meshes/elbow_metal.stl" } }
+                          ] }
                         HingeJoint {
                           jointParameters HingeJointParameters { axis 0 -1 6.12323e-17 anchor 0.0325 -0.065 0 }
                           device [
@@ -77,7 +93,12 @@ PROTO Ned2 [
                             rotation 1 0 0 1.5708
                             name "forearm"
                             children [
-                              Pose { rotation 0 0 -1 1.5708 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.19 0.68 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/forearm_link.stl" } } ] }
+                              Pose { rotation 0 0 -1 1.5708 children [
+                                  Shape { appearance PBRAppearance { baseColor 0.03 0.35 0.78 roughness 0.45 metalness 0 } geometry Mesh { url "meshes/forearm_blue.stl" } }
+                                  Shape { appearance PBRAppearance { baseColor 0.022 0.022 0.026 roughness 0.5 metalness 0 } geometry Mesh { url "meshes/forearm_dark.stl" } }
+                                  Shape { appearance PBRAppearance { baseColor 0.58 0.59 0.61 roughness 0.35 metalness 0.25 } geometry Mesh { url "meshes/forearm_metal.stl" } }
+                                  Shape { appearance PBRAppearance { baseColor 0.75 0.75 0.72 roughness 0.5 metalness 0 } geometry Mesh { url "meshes/forearm_light.stl" } }
+                                ] }
                               HingeJoint {
                                 jointParameters HingeJointParameters { axis 0 1 6.12323e-17 anchor 0 0 0.17 }
                                 device [
@@ -89,7 +110,10 @@ PROTO Ned2 [
                                   rotation -1 0 0 1.5708
                                   name "wrist"
                                   children [
-                                    Pose { rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.02 0.19 0.68 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/wrist_link.stl" } } ] }
+                                    Pose { rotation 0 0 1 0 children [
+                                        Shape { appearance PBRAppearance { baseColor 0.022 0.022 0.026 roughness 0.5 metalness 0 } geometry Mesh { url "meshes/wrist_dark.stl" } }
+                                        Shape { appearance PBRAppearance { baseColor 0.58 0.59 0.61 roughness 0.35 metalness 0.25 } geometry Mesh { url "meshes/wrist_metal.stl" } }
+                                      ] }
                                     Pose {
                                       translation 0.051 -0.008 0 rotation -0.664391 0.528481 -0.528481 1.96874
                                       children [
@@ -109,7 +133,9 @@ PROTO Ned2 [
                                         rotation 1 0 0 1.5708
                                         name "hand"
                                         children [
-                                          Pose { rotation 0 0 -1 1.5708 children [ Shape { appearance PBRAppearance { baseColor 0.55 0.57 0.6 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/hand_link.stl" } } ] }
+                                          Pose { rotation 0 0 -1 1.5708 children [
+                                              Shape { appearance PBRAppearance { baseColor 0.58 0.59 0.61 roughness 0.35 metalness 0.25 } geometry Mesh { url "meshes/hand_metal.stl" } }
+                                            ] }
                                           Pose { translation -0.007 0 0.0315 rotation -1 0 0 1.5708 children [ Pose { rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/base_gripper_1.stl" } } ] } ] }
                                           SliderJoint {
                                             jointParameters JointParameters { axis 0 1 0 minStop -0.0103 maxStop 0.0102 }

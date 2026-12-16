@@ -18,7 +18,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "controllers" / "ned2_pyniryo")]
 import kinematics as arm
-from make_proto import CAM, G, GAP, H, L, TIP, rpy
+from make_proto import CAM, G, GAP, H, L, TIP, colours, rpy
 from scene import BELT_TOP, CLIP_TOP, belt_shapes
 
 EDGE = np.cos(np.radians(38))               # surfaces that meet at a larger angle keep a sharp edge
@@ -78,11 +78,14 @@ def numbers(text):
     return [float(v) for v in text.split()]
 
 
-links = [{"name": "base", "place": place(), "shapes": [{"mesh": "base_link", "place": place(turn=(-H, 0, 0)), "look": "body"}]}]
-for (name, xyz, turn, _, _, mesh, mesh_turn, *_), (axis_xyz, axis_turn) in zip(L, arm.JOINTS):
+def surfaces(name, turn=(0, 0, 0)):
+    return [{"mesh": f"{name}_{look}", "place": place(turn=turn), "look": look} for look in colours(name)]
+
+
+links = [{"name": "base", "place": place(), "shapes": surfaces("base")}]
+for (name, xyz, turn, _, _, mesh_turn, *_), (axis_xyz, axis_turn) in zip(L, arm.JOINTS):
     assert np.allclose(xyz, axis_xyz) and np.allclose(turn, axis_turn), "make_proto.py and kinematics.py disagree"
-    links.append({"name": name, "place": place(xyz, turn), "shapes": [
-        {"mesh": mesh, "place": place(turn=mesh_turn), "look": "metal" if name == "hand" else "body"}]})
+    links.append({"name": name, "place": place(xyz, turn), "shapes": surfaces(name, mesh_turn)})
 links[-1]["shapes"].append({"mesh": "base_gripper_1", "place": place(G, (-H, 0, 0)), "look": "dark"})
 
 boxes, rods, eye_boxes, eye_rods = belt_shapes("band")

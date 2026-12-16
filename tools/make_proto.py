@@ -18,21 +18,35 @@ def aa(r, p=None, y=None):
     else: v = np.array([R[2,1]-R[1,2], R[0,2]-R[2,0], R[1,0]-R[0,1]])/(2*np.sin(a))
     return " ".join(f"{x:.6g}" for x in (*v, a))
 f3 = lambda v: " ".join(f"{x:.6g}" for x in v)
-BLUE, GREY, DARK = "0.02 0.19 0.68", "0.55 0.57 0.6", "0.05 0.05 0.06"
+# What the surfaces look like: colour, roughness, metalness, after photos of a Ned2. The page has the same in LOOK (view3d.js).
+LOOKS = {"blue": ("0.03 0.35 0.78", 0.45, 0), "dark": ("0.022 0.022 0.026", 0.5, 0), "metal": ("0.58 0.59 0.61", 0.35, 0.25),
+         "light": ("0.75 0.75 0.72", 0.5, 0), "lamp": ("0.1 0.35 1", 0.4, 0)}
+DARK = "0.05 0.05 0.06"
+MESHES = Path(__file__).resolve().parents[1] / "protos" / "meshes"
 def look(c, rough=0.55): return f"PBRAppearance {{ baseColor {c} roughness {rough} metalness 0 }}"
-def mesh(file, r, c): return f'Pose {{ rotation {aa(*r)} children [ Shape {{ appearance {look(c)} geometry Mesh {{ url "meshes/{file}.stl" }}{" castShadows FALSE" if file=="base_link" else ""} }} ] }}'
+def mesh(file, r, c): return f'Pose {{ rotation {aa(*r)} children [ Shape {{ appearance {look(c)} geometry Mesh {{ url "meshes/{file}.stl" }} }} ] }}'
+def colours(name):
+    """The looks of a link: make_meshes.py wrote one file for each."""
+    return [kind for kind in LOOKS if (MESHES / f"{name}_{kind}.stl").exists()]
+def link(name, r):
+    """All surfaces of a link. The base casts no shadow: it would lie on the sheet in the camera picture."""
+    shapes = []
+    for kind in colours(name):
+        colour, rough, metal = LOOKS[kind]
+        shapes.append(f'Shape {{ appearance PBRAppearance {{ baseColor {colour} roughness {rough} metalness {metal} }} geometry Mesh {{ url "meshes/{name}_{kind}.stl" }}{" castShadows FALSE" if name == "base" else ""} }}')
+    return "\n".join([f"Pose {{ rotation {aa(*r)} children [", *shapes, "] }"])
 def box(t, s): return f"Pose {{ translation {f3(t)} children [ Box {{ size {f3(s)} }} ] }}"
 def cyl(t, r, h, rot=(0,0,0)): return f"Pose {{ translation {f3(t)} rotation {aa(*rot)} children [ Cylinder {{ radius {r} height {h} }} ] }}"
 def phys(m, com): return f"physics Physics {{ density -1 mass {m} centerOfMass [ {f3(com)} ] }}"
 
-# name, origin xyz, rpy, mass, centre of mass, mesh, mesh rpy, colour, collision shapes, limits (deg), torque (Nm)
+# name, origin xyz, rpy, mass, centre of mass, mesh rpy, collision shapes, limits (deg), torque (Nm)
 L = [
- ("shoulder", (0,0,.1013), (0,0,0), .351, (-.032,.008,.031), "shoulder_link", (0,0,-H), BLUE, [cyl((0,0,.055), .062, .1)], (-171.88,171.88), 30),
- ("arm", (0,0,.065), (H,0,0), 1.084, (-.001,.086,.004), "arm_link", (0,pi,0), BLUE, [box((0,.11,0), (.09,.3,.09))], (-105.0,34.96), 30),
- ("elbow", (.012,.221,0), (0,0,H), .221, (-.02,.037,0), "elbow_link", (0,pi,-H), BLUE, [box((-.01,.0,0), (.07,.07,.055))], (-76.78,85.5), 30),
- ("forearm", (.0325,-.065,0), (H,0,0), .357, (-.005,0,.081), "forearm_link", (0,0,-H), BLUE, [cyl((0,.0,.075), .03, .13)], (-119.75,119.75), 12),
- ("wrist", (0,0,.17), (-H,0,0), .42, (-.005,.01,0), "wrist_link", (0,0,0), BLUE, [box((-.01,0,-.003), (.05,.034,.048))], (-110.01,110.17), 12),
- ("hand", (.00925,-.0197,0), (H,0,0), .1, (0,0,.03), "hand_link", (0,0,-H), GREY, [], (-144.96,144.96), 12),
+ ("shoulder", (0,0,.1013), (0,0,0), .351, (-.032,.008,.031), (0,0,-H), [cyl((0,0,.055), .062, .1)], (-171.88,171.88), 30),
+ ("arm", (0,0,.065), (H,0,0), 1.084, (-.001,.086,.004), (0,pi,0), [box((0,.11,0), (.09,.3,.09))], (-105.0,34.96), 30),
+ ("elbow", (.012,.221,0), (0,0,H), .221, (-.02,.037,0), (0,pi,-H), [box((-.01,.0,0), (.07,.07,.055))], (-76.78,85.5), 30),
+ ("forearm", (.0325,-.065,0), (H,0,0), .357, (-.005,0,.081), (0,0,-H), [cyl((0,.0,.075), .03, .13)], (-119.75,119.75), 12),
+ ("wrist", (0,0,.17), (-H,0,0), .42, (-.005,.01,0), (0,0,0), [box((-.01,0,-.003), (.05,.034,.048))], (-110.01,110.17), 12),
+ ("hand", (.00925,-.0197,0), (H,0,0), .1, (0,0,.03), (0,0,-H), [], (-144.96,144.96), 12),
 ]
 D = .0285                    # flange: 28.5 mm in front of joint 6
 G = (-.007, 0, D+.003)       # gripper base on the flange
@@ -73,8 +87,8 @@ gripper = [f"Pose {{ translation {f3(G)} rotation {aa(-H,0,0)} children [ {mesh(
 grip_col = [box((0,0,.015), (.021,.021,.03)), box((-.007,0,D+.003+.022), (.03,.058,.044))]
 
 def solid(i):
-    n, xyz, r, m, com, me, mr, col, shapes, lim, tq = L[i]
-    kids = [mesh(me, mr, col)]
+    n, xyz, r, m, com, mr, shapes, lim, tq = L[i]
+    kids = [link(n, mr)]
     if n == "wrist": kids.append(camera)
     if n == "hand": kids += gripper; shapes = grip_col
     if i+1 < len(L): kids.append(solid(i+1))
@@ -98,7 +112,7 @@ def solid(i):
   }}
 }}"""
 
-base = [mesh("base_link", (-H,0,0), BLUE),
+base = [link("base", (0,0,0)),
  f"""LED {{
   translation 0 0 0.0925 name "led_ring" gradual TRUE color [ ]
   children [ Shape {{ appearance PBRAppearance {{ baseColor 0.75 0.75 0.75 roughness 0.4 metalness 0 emissiveIntensity 1.5 }} geometry Cylinder {{ radius 0.0785 height 0.004 top FALSE bottom FALSE subdivision 64 }} }} ]

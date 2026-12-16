@@ -21,6 +21,7 @@ Webots, works offline, plain words, and the same program file must run on the re
 | `examples/first_program.py` | the same lines as `EXAMPLE` in the page, which is what a new user finds in the editor. Keep both very short |
 | `docs/` | the pictures in the README, taken from the page at 1360 × 800 |
 | `protos/Ned2.proto`, `worlds/*.wbt` | **generated** by `tools/make_proto.py` and `tools/make_world.py`. Change the numbers there and run the tool, never the generated files |
+| `protos/meshes/<link>_<look>.stl` | **generated** by `tools/make_meshes.py` from Niryo's coloured `.dae` files (not in the repository; the tool says where they are). One file per colour, because a mesh in Webots has one appearance |
 | `controllers/ned2_pyniryo/niryo_vision/` | Niryo's image processing, unchanged. Don't edit it |
 | `worlds/.*.wbproj` | window sizes, written by Webots on every start. Don't commit them |
 
@@ -87,6 +88,8 @@ Webots, works offline, plain words, and the same program file must run on the re
 - **The camera is not where Niryo's URDF puts it.** The URDF says 29 mm from the gripper axis, tilted 10°; with that the
   gripper hid a marker. A side photo of a Ned2 gives about 42 mm and 13°, which the model uses. The picture is also
   turned a quarter turn against the URDF.
+- **The colours stand in two places**, `LOOKS` in `make_proto.py` and `LOOK` in `view3d.js`, because the two pictures are lit
+  differently: the same number gives two different blues. Both are set by eye after photos of a Ned2 (blue about 35, 105, 200).
 - **Gripping is friction, not glue**, and needed two things. The contact of jaw and part is a little soft
   (`softCFM 0.001`): with a hard contact squares slipped 5–9 mm in a third of the picks. And after the jaws touch, one
   finger holds its place while the other presses, because the real jaws share one motor.
