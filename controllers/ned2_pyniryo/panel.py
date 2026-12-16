@@ -19,7 +19,7 @@ import numpy as np
 import kinematics as arm
 
 AXES = ("x", "y", "z", "roll", "pitch", "yaw")
-MOVES = ("jog_joint", "jog_pose", "home", "gripper", "go_to_pose", "go_to_saved")    # dropped while the arm is still moving
+MOVES = ("jog_joint", "jog_pose", "home", "gripper", "go_to_pose", "go_to_saved", "point_down")    # dropped while the arm is still moving
 
 
 def address(robot_name):
@@ -34,6 +34,7 @@ class Panel:
         self.robot, self.port, self.RobotError = robot, port, error_type
         self.todo = []
         self.heard = 0.0                    # when the page last said hello
+        self.held, self.held_at = None, 0.0  # the jog button that is held down, and when the page last said so
         self.sent = 0.0
         self.frame = ""                     # the frame the page wants the pose in
         self.working = False
@@ -63,6 +64,15 @@ class Panel:
                 self.frame = message.get("frame", "")
             elif what == "stop":
                 self.stop_program()
+            elif what == "hold":            # a jog button is being held: sent again and again until it is let go
+                key = (message.get("joint"), message.get("axis"), message.get("sign"))
+                if key == self.held:
+                    self.held_at = time.time()
+                elif not (self.working or self.todo):
+                    self.held, self.held_at = key, time.time()
+                    self.todo.append(message)
+            elif what == "release":
+                self.held = None
             elif what in MOVES and (self.working or self.todo):
                 pass                        # a held button must not pile up moves
             else:
@@ -130,6 +140,54 @@ class Panel:
         shift = [0.0] * 6
         shift[AXES.index(m["axis"])] = float(m["by"])
         self.robot.cmd_move_relative(shift, m.get("frame") or "world")
+
+    def do_hold(self, m):
+        """Keep moving while the button is held. Without news from the page for 0.4 s the arm stops."""
+        robot, key, sign = self.robot, self.held, 1.0 if float(m["sign"]) > 0 else -1.0
+        held = lambda: self.held == key and time.time() - self.held_at < 0.4
+        start = np.array(robot.goal, float)
+        if m.get("joint") is not None:
+            n = int(m["joint"])
+            low, high = arm.LIMITS[n]
+            rate = min(float(m["rate"]), 0.8)                       # rad/s
+
+            def joints_at(s):
+                joints = start.copy()
+                joints[n] += sign * s
+                return joints if low <= joints[n] <= high else None
+        else:
+            axis = AXES.index(m["axis"])
+            rate = min(float(m["rate"]), 0.15 if axis < 3 else 0.8)  # m/s or rad/s
+            base = robot.frame(m.get("frame") or "")
+            first = arm.pose(np.linalg.inv(base) @ arm.forward(start, robot.tcp))
+            last = [start]
+
+            def joints_at(s):
+                now = list(first)
+                now[axis] += sign * s
+                target = base @ arm.matrix(*now)
+                if any(not arm.BOX[a][0] <= v <= arm.BOX[a][1] for a, v in zip("xyz", target[:3, 3])):
+                    return None
+                joints = arm.inverse(target, last[0], robot.tcp, only_near=True)
+                if joints is None or np.abs(joints - last[0]).max() > 0.3:
+                    return None
+                last[0] = joints
+                return joints
+        try:
+            why = robot.drive(joints_at, rate, held)
+        finally:
+            self.held = None
+        if why:
+            at_limit = [str(n + 1) for n, (q, (low, high)) in enumerate(zip(robot.goal, arm.LIMITS))
+                        if min(q - low, high - q) < 0.02]
+            if at_limit:
+                why = (f"Joint {' and '.join(at_limit)} is at its limit, so the arm cannot go further this way. "
+                       "Move that joint away from its limit, or click once: a single step may find another way round.")
+            self.send("note", text=why)
+
+    def do_point_down(self, m):
+        x, y, z, _, _, yaw = arm.pose(arm.forward(self.robot.goal, self.robot.tcp))
+        self.robot.go(arm.matrix(x, y, z, 0.0, 1.5708, yaw))
 
     def do_go_to_pose(self, m):
         self.robot.go(self.robot.frame(m.get("frame", "")) @ arm.matrix(*map(float, m["pose"])))

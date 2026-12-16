@@ -5,97 +5,163 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ned2 control panel</title>
 <style>
-  :root { --ink: #16181d; --soft: #5d6470; --line: #d9dde3; --paper: #f4f5f7; --card: #fff; --blue: #1c56d6;
-          --blue-soft: #e8effd; --red: #c62828; --green: #1b7f3b; --amber: #9a6200; }
+  :root { --ink: #171a21; --soft: #5e6675; --line: #dfe3ea; --paper: #f3f5f9; --card: #fff; --blue: #2456e6;
+          --blue-soft: #e9efff; --red: #c62828; --red-soft: #fdecea; --green: #1b7f3b; --amber: #9a6200; --field: #fff;
+          --shadow: 0 1px 2px rgba(20,30,60,.06), 0 4px 14px rgba(20,30,60,.05);
+          --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", monospace;
+          --t-key: #7a3fd0; --t-str: #1a7f4b; --t-num: #b3541e; --t-com: #7b8494; --t-cls: #0b7285; --t-fn: #2456e6; }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink);
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink);
          background: var(--paper); }
-  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--card);
-           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-  header h1 { font-size: 16px; margin: 0; font-weight: 650; }
-  #tabs { display: flex; gap: 4px; }
-  #tabs button { border: 0; background: none; border-radius: 7px; padding: 5px 12px; color: var(--soft); }
-  #tabs button.sel { background: var(--blue-soft); color: var(--blue); font-weight: 600; }
+  header { display: flex; align-items: center; gap: 14px; padding: 9px 18px; background: var(--card);
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+  header h1 { font-size: 15.5px; margin: 0; font-weight: 650; display: flex; align-items: center; gap: 9px; }
+  header h1 svg { width: 26px; height: 26px; }
+  #tabs { display: flex; gap: 2px; background: var(--paper); padding: 3px; border-radius: 10px; }
+  #tabs button { border: 0; background: none; border-radius: 8px; padding: 5px 14px; color: var(--soft); min-height: 30px; }
+  #tabs button.sel { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: var(--shadow); }
   main section { display: none; }
   body[data-tab=robot] section[data-tab=robot], body[data-tab=workspace] section[data-tab=workspace],
   body[data-tab=program] section[data-tab=program] { display: block; }
-  .chip.pose { padding: 2px 4px 2px 10px; }
-  .chip.pose button { border: 1px solid var(--line); background: var(--card); border-radius: 10px; margin-left: 2px; }
-  #now { font: 12.5px ui-monospace, Menlo, Consolas, monospace; color: var(--soft); margin-left: auto; }
-  #link { font-size: 12.5px; color: var(--soft); display: flex; align-items: center; gap: 6px; }
+  #link { font-size: 12.5px; color: var(--soft); display: flex; align-items: center; gap: 6px; margin-left: auto; }
   #link i { width: 9px; height: 9px; border-radius: 50%; background: #b9bec7; display: inline-block; }
-  #link.on i { background: var(--green); }
-  #status { margin-left: auto; font-size: 12.5px; color: var(--soft); }
-  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; padding: 12px 16px 40px;
-         max-width: 1200px; margin: 0 auto; align-items: start; }
-  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 14px; }
+  #link.on i { background: var(--green); box-shadow: 0 0 0 3px rgba(27,127,59,.15); }
+  #status { font-size: 12.5px; padding: 3px 10px; border-radius: 12px; background: var(--paper); color: var(--soft);
+            min-width: 70px; text-align: center; }
+  #status.busy { background: var(--blue-soft); color: var(--blue); }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(350px, 1fr)); gap: 14px; padding: 14px 18px 48px;
+         max-width: 1320px; margin: 0 auto; align-items: start; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 16px;
+            box-shadow: var(--shadow); }
   section.wide { grid-column: 1 / -1; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--soft); margin: 0 0 10px; }
-  h3 { font-size: 13px; margin: 14px 0 6px; }
-  p.hint { color: var(--soft); font-size: 12.5px; margin: 6px 0 0; }
+  h2 { font-size: 14.5px; font-weight: 650; margin: 0 0 10px; }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--soft); margin: 16px 0 6px;
+       font-weight: 600; }
+  p.hint { color: var(--soft); font-size: 12.5px; margin: 8px 0 0; }
   button, select, input, textarea { font: inherit; color: inherit; }
-  button { border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 5px 10px; cursor: pointer;
-           min-height: 30px; }
+  button { border: 1px solid var(--line); background: var(--field); border-radius: 8px; padding: 5px 11px;
+           cursor: pointer; min-height: 32px; transition: background .08s, border-color .08s, transform .05s; }
   button:hover { border-color: #aab1bd; }
-  button:active { background: var(--blue-soft); }
-  button.main { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button:active { background: var(--blue-soft); transform: translateY(1px); }
+  button.main { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  button.main:hover { filter: brightness(1.08); }
   button.danger { color: var(--red); }
   button:disabled { opacity: .45; cursor: default; }
-  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible
     { outline: 2px solid var(--blue); outline-offset: 1px; }
-  select, input[type=text], input[type=number] { border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px;
-           min-height: 30px; background: #fff; }
+  kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px;
+        padding: 0 4px; background: var(--paper); color: var(--soft); }
+  select, input[type=text], input:not([type]), input[type=number] { border: 1px solid var(--line); border-radius: 8px;
+           padding: 4px 8px; min-height: 32px; background: var(--field); }
   input.num { width: 76px; }
   .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .row + .row { margin-top: 8px; }
   .grow { flex: 1; min-width: 90px; }
+  .push { margin-left: auto; }
   table { border-collapse: collapse; width: 100%; }
   td { padding: 3px 4px; }
-  td.name { color: var(--soft); width: 54px; white-space: nowrap; }
-  td.value { white-space: nowrap; font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, Consolas, monospace; text-align: right;
-             width: 96px; }
-  td.second { white-space: nowrap; color: var(--soft); font-variant-numeric: tabular-nums; text-align: right; width: 70px; font-size: 12.5px; }
-  td.jog { text-align: right; white-space: nowrap; }
-  td.jog button { width: 34px; padding: 0; font-weight: 600; }
+  td.name { color: var(--soft); white-space: nowrap; width: 60px; }
+  td.name b { color: var(--ink); font-weight: 600; }
+  td.way { color: var(--soft); font-size: 12px; white-space: nowrap; }
+  td.value { white-space: nowrap; font-variant-numeric: tabular-nums; font-family: var(--mono); text-align: right; width: 92px; }
+  td.second { white-space: nowrap; color: var(--soft); font-variant-numeric: tabular-nums; text-align: right; width: 66px; font-size: 12.5px; }
+  td.jog { text-align: right; white-space: nowrap; width: 100px; }
+  td.jog button { width: 44px; min-height: 34px; padding: 0; font-weight: 700; font-size: 16px; touch-action: none;
+                  user-select: none; -webkit-user-select: none; }
+  td.jog button.held { background: var(--blue); border-color: var(--blue); color: #fff; }
   .bar { height: 4px; background: var(--paper); border-radius: 2px; position: relative; min-width: 40px; }
   .bar i { position: absolute; top: -2px; width: 3px; height: 8px; background: var(--blue); border-radius: 1px; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
-  .seg button { border: 0; border-radius: 0; min-height: 28px; padding: 3px 9px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; min-height: 30px; padding: 3px 10px; }
   .seg button + button { border-left: 1px solid var(--line); }
   .seg button.sel { background: var(--blue-soft); color: var(--blue); font-weight: 600; }
-  code.copy { display: block; background: var(--paper); border-radius: 7px; padding: 7px 9px; font-size: 12.5px;
-              font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
-  #banner { display: none; margin: 12px 16px 0; padding: 9px 12px; border-radius: 8px; background: #fdecea;
-            border: 1px solid #f3b7b1; color: #7a1c15; max-width: 1168px; }
+  code { font-family: var(--mono); font-size: .93em; }
+  code.copy { display: block; background: var(--paper); border-radius: 8px; padding: 7px 9px; font-size: 12.5px;
+              overflow-wrap: anywhere; user-select: all; }
+  #banner { display: none; margin: 14px auto 0; padding: 9px 12px; border-radius: 10px; background: var(--red-soft);
+            border: 1px solid #f3b7b1; color: #7a1c15; max-width: 1284px; width: calc(100% - 36px); }
   #banner.show { display: flex; gap: 10px; align-items: center; }
-  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: #fff;
-           padding: 9px 14px; border-radius: 8px; max-width: min(92vw, 720px); display: none; z-index: 9; }
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #1d2027; color: #fff;
+           padding: 9px 14px; border-radius: 10px; max-width: min(92vw, 720px); display: none; z-index: 9;
+           box-shadow: 0 6px 24px rgba(0,0,0,.25); }
   #toast.error { background: #8f1d16; }
-  textarea#code { width: 100%; min-height: 300px; border: 1px solid var(--line); border-radius: 8px; padding: 10px;
-           font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; tab-size: 4; resize: vertical; white-space: pre;
-           overflow: auto; }
-  pre#out { background: #14161a; color: #e6e8eb; border-radius: 8px; padding: 10px; min-height: 90px; max-height: 300px;
-            overflow: auto; margin: 8px 0 0; font: 12.5px/1.45 ui-monospace, Menlo, Consolas, monospace;
-            white-space: pre-wrap; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--paper); border-radius: 14px;
           padding: 2px 4px 2px 10px; font-size: 12.5px; }
   .chip button { border: 0; background: none; min-height: 22px; padding: 0 6px; color: var(--soft); }
-  .part { width: 38px; padding: 0; font-weight: 600; }
+  .chip.pose button { border: 1px solid var(--line); background: var(--card); border-radius: 10px; margin-left: 2px; }
+  .part { width: 40px; padding: 0; font-weight: 600; }
   .sq { border-radius: 4px; } .ci { border-radius: 50%; }
   .dot { width: 14px; height: 14px; display: inline-block; vertical-align: -2px; }
+  details > summary { cursor: pointer; font-weight: 650; font-size: 14.5px; border-radius: 6px; }
+  details[open] > summary { margin-bottom: 10px; }
+
+  /* the program tab */
+  #work { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr); gap: 14px; margin-top: 10px; }
+  @media (max-width: 900px) { #work { grid-template-columns: minmax(0, 1fr); } }
+  #filename { font-size: 12.5px; color: var(--soft); }
+  #filename b { color: var(--ink); font-weight: 600; }
+  #filename.changed::after { content: " · changed since the last save"; color: var(--amber); }
+  #editor { position: relative; display: flex; height: clamp(340px, 62vh, 680px); border: 1px solid var(--line);
+            border-radius: 10px; background: var(--field); font: 13px/20px var(--mono); }
+  #editor:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+  #gutter { width: 44px; overflow: hidden; border-right: 1px solid var(--line); background: var(--paper);
+            border-radius: 10px 0 0 10px; color: #9aa2ae; text-align: right; user-select: none; flex: none; }
+  #numbers { padding: 10px 8px 10px 0; white-space: pre; }
+  #numbers span { display: block; }
+  #numbers span.err { background: var(--red); color: #fff; border-radius: 3px 0 0 3px; cursor: pointer; }
+  #pad { position: relative; flex: 1; min-width: 0; overflow: hidden; border-radius: 0 10px 10px 0; }
+  #layer { position: absolute; left: 0; top: 0; min-width: 100%; pointer-events: none; will-change: transform; }
+  #paint, #code { margin: 0; border: 0; padding: 10px 12px; font: inherit; tab-size: 4; white-space: pre;
+                  letter-spacing: 0; }
+  #paint { position: relative; color: var(--ink); min-height: 40px; }
+  #curline, #errline { position: absolute; left: 0; right: 0; height: 20px; }
+  #curline { background: rgba(120,130,160,.09); }
+  #errline { background: rgba(198,40,40,.13); display: none; }
+  #code { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; background: transparent;
+          color: transparent; caret-color: var(--ink); overflow: auto; outline: 0; }
+  #code::selection { background: rgba(36,86,230,.25); color: transparent; }
+  .t-key { color: var(--t-key); font-weight: 600; } .t-str { color: var(--t-str); } .t-num { color: var(--t-num); }
+  .t-com { color: var(--t-com); font-style: italic; } .t-cls { color: var(--t-cls); } .t-fn { color: var(--t-fn); }
+  .t-bad { text-decoration: underline wavy var(--red); text-decoration-skip-ink: none; }
+  #suggest { position: absolute; z-index: 8; min-width: 260px; max-width: min(560px, 90vw); max-height: 232px; overflow: auto;
+             background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 4px;
+             box-shadow: 0 8px 28px rgba(20,30,60,.22); font: 12.5px/1.35 system-ui, sans-serif; }
+  #suggest div { display: flex; gap: 12px; padding: 4px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  #suggest div b { font: 600 12.5px var(--mono); }
+  #suggest div span { color: var(--soft); overflow: hidden; text-overflow: ellipsis; margin-left: auto; }
+  #suggest div.sel { background: var(--blue-soft); }
+  #side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--card); }
+  .box h3 { margin-top: 0; }
+  #help { font-size: 13px; min-height: 120px; }
+  #help .sig { font: 12.5px/1.5 var(--mono); background: var(--paper); border-radius: 7px; padding: 6px 8px;
+               overflow-wrap: anywhere; }
+  #help .sig mark { background: #ffe58a; color: #1d2027; border-radius: 3px; padding: 0 2px; font-weight: 700; }
+  #help dl { margin: 8px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+  #help dt { font: 12.5px var(--mono); color: var(--t-cls); } #help dd { margin: 0; }
+  #help dt.on { font-weight: 700; color: var(--ink); }
+  #help p { margin: 8px 0 0; }
+  #help .ret { border-left: 3px solid var(--green); padding-left: 8px; }
+  #help .warn { border-left: 3px solid var(--amber); padding-left: 8px; }
+  pre#out { background: #14161a; color: #e6e8eb; border-radius: 10px; padding: 10px 12px; min-height: 120px; max-height: 340px;
+            overflow: auto; margin: 0; font: 12.5px/1.45 var(--mono); white-space: pre-wrap; flex: 1; }
+  #goerr { display: none; }
   @media (prefers-color-scheme: dark) {
-    :root { --ink: #e8eaed; --soft: #9aa2ae; --line: #343a44; --paper: #15171b; --card: #1e2126; --blue: #6c9bff;
-            --blue-soft: #233252; }
-    button, select, input[type=text], input[type=number], textarea#code { background: #262a31; }
+    :root { --ink: #e8eaed; --soft: #9aa2ae; --line: #343a44; --paper: #15171b; --card: #1e2126; --blue: #7ea6ff;
+            --blue-soft: #233252; --field: #262a31; --red-soft: #3a1614; --shadow: none;
+            --t-key: #c79bff; --t-str: #7fd19b; --t-num: #f0a46b; --t-com: #7f8896; --t-cls: #5cc8d6; --t-fn: #8fb4ff; }
     button.main { color: #0c1220; }
-    #banner { background: #3a1614; border-color: #6d2a25; color: #ffcdc8; }
+    #banner { border-color: #6d2a25; color: #ffcdc8; }
+    #gutter { color: #6b7380; }
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>Ned2 control panel</h1>
+  <h1><svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="#2456e6"/>
+    <path d="M7 20h7M10.5 20v-5l5-5 3 3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="10.5" cy="15" r="1.6" fill="#fff"/><circle cx="15.5" cy="10" r="1.6" fill="#fff"/></svg>Ned2 simulator</h1>
   <nav id="tabs" role="tablist">
     <button role="tab" data-tab="robot">Robot</button>
     <button role="tab" data-tab="workspace">Parts and workspace</button>
@@ -109,6 +175,27 @@
 
 <main>
   <section data-tab="robot">
+    <h2>Move by hand</h2>
+    <div class="row">
+      <span class="seg" id="dist"><button data-v="0.001" data-rate="0.01">1 mm</button><button data-v="0.01" data-rate="0.04" class="sel">1 cm</button><button data-v="0.05" data-rate="0.10">5 cm</button></span>
+      <span class="seg" id="angle"><button data-v="1" data-rate="0.1">1°</button><button data-v="5" data-rate="0.35" class="sel">5°</button><button data-v="15" data-rate="0.8">15°</button></span>
+    </div>
+    <p class="hint"><b>Click</b> − or + for one step of this size. <b>Hold</b> the button to keep moving; a larger step moves faster.</p>
+    <h3>Tool, along the axes of “<span id="jogframe">the robot base</span>”</h3>
+    <table id="jogpose"></table>
+    <h3>Joints</h3>
+    <table id="jogjoints"></table>
+    <div class="row" style="margin-top:12px">
+      <button id="home">Home position</button>
+      <button id="down" title="Turns the gripper so that it points straight down (roll 0, pitch 1.57) without moving its tip">Gripper straight down</button>
+      <button id="open">Open gripper</button>
+      <button id="close">Close gripper</button>
+      <label class="push" title="For Home, saved positions and single steps. A program sets its own speed with robot.set_arm_max_velocity.">Speed of moves
+        <select id="speed"><option>10</option><option>25</option><option>50</option><option selected>100</option></select> %</label>
+    </div>
+  </section>
+
+  <section data-tab="robot">
     <h2>Position of the tool</h2>
     <div class="row">
       <label for="frame">Seen from</label>
@@ -118,13 +205,13 @@
     <h3>As a line for your program</h3>
     <code class="copy" id="poseline"></code>
     <div class="row" style="margin-top:6px">
+      <button data-insert="poseline" class="main">Into the program</button>
       <button data-copy="poseline">Copy</button>
-      <button data-insert="poseline">Into the program</button>
     </div>
     <code class="copy" id="jointline" style="margin-top:8px"></code>
     <div class="row" style="margin-top:6px">
-      <button data-copy="jointline">Copy</button>
       <button data-insert="jointline">Into the program</button>
+      <button data-copy="jointline">Copy</button>
     </div>
     <h3>Save this position on the robot</h3>
     <div class="row">
@@ -134,37 +221,19 @@
     <div class="chips" id="poses" style="margin-top:8px"></div>
   </section>
 
-  <section data-tab="robot">
-    <h2>Move by hand</h2>
-    <div class="row">
-      <span>Step</span>
-      <span class="seg" id="dist"><button data-v="0.001">1 mm</button><button data-v="0.01" class="sel">1 cm</button><button data-v="0.05">5 cm</button></span>
-      <span class="seg" id="angle"><button data-v="1">1°</button><button data-v="5" class="sel">5°</button><button data-v="15">15°</button></span>
-    </div>
-    <h3>Tool, along the axes of “<span id="jogframe">the robot base</span>”</h3>
-    <table id="jogpose"></table>
-    <h3>Joints</h3>
-    <table id="jogjoints"></table>
-    <div class="row" style="margin-top:10px">
-      <button id="home">Home position</button>
-      <button id="open">Open gripper</button>
-      <button id="close">Close gripper</button>
-      <label style="margin-left:auto">Speed <select id="speed"><option>10</option><option>25</option><option>50</option><option selected>100</option></select> %</label>
-    </div>
-    <p class="hint">Hold a button to keep moving. A move the arm can't do is refused with the reason.</p>
-  </section>
-
-  <section data-tab="robot">
-    <h2>Follow a real robot</h2>
-    <div class="row">
-      <label>IP address of the real Ned2 <input id="mirrorip" placeholder="10.10.10.10" style="width:150px"></label>
-      <button id="mirrorstart" class="primary">Follow</button>
-      <button id="mirrorstop">Stop following</button>
-    </div>
-    <p id="mirrortext" class="hint"></p>
-    <p class="hint">The simulated arm then shows where the real arm is, read about 20 times a second. Your program controls
-      only the real robot (give it the real IP address). The gripper, parts and conveyor are not followed.
-      Not tested on a real robot yet.</p>
+  <section data-tab="robot" class="wide">
+    <details id="mirrorbox">
+      <summary>Follow a real robot</summary>
+      <div class="row">
+        <label>IP address of the real Ned2 <input type="text" id="mirrorip" placeholder="10.10.10.10" style="width:150px"></label>
+        <button id="mirrorstart" class="main">Follow</button>
+        <button id="mirrorstop">Stop following</button>
+      </div>
+      <p id="mirrortext" class="hint"></p>
+      <p class="hint">The simulated arm then shows where the real arm is, read about 20 times a second. Your program controls
+        only the real robot (give it the real IP address). The gripper, parts and conveyor are not followed.
+        Not tested on a real robot yet.</p>
+    </details>
   </section>
 
   <section data-tab="workspace">
@@ -181,7 +250,7 @@
     <h2>Conveyor belt and IR sensor</h2>
     <div class="row">
       <button id="beltpart">Put the next part on the belt</button>
-      <button id="beltrun" class="primary">Run</button>
+      <button id="beltrun" class="main">Run</button>
       <button id="beltback">Run backward</button>
       <button id="beltstop">Stop</button>
       <label>Speed <select id="beltspeed"><option>25</option><option selected>50</option><option>100</option></select> %</label>
@@ -218,13 +287,15 @@
   </section>
 
   <section class="wide" data-tab="program">
-    <h2>Program</h2>
     <div class="row">
-      <button id="run" class="main">▶ Run</button>
+      <button id="run" class="main" title="Ctrl+Enter">▶ Run</button>
       <button id="stop" class="danger" disabled>■ Stop</button>
-      <button id="openfile">Open file…</button>
-      <button id="savefile">Save as file</button>
-      <button id="example">Start again from the example</button>
+      <span style="width:8px"></span>
+      <button id="openfile">Open…</button>
+      <button id="savefile" title="Ctrl+S (Mac: Cmd+S)">Save</button>
+      <button id="saveas">Save as…</button>
+      <span id="filename"></span>
+      <button id="example" class="push">Start again from the example</button>
       <input type="file" id="file" accept=".py,text/x-python,text/plain" hidden>
     </div>
     <div class="row">
@@ -232,13 +303,31 @@
       <select id="insertpose" aria-label="Insert a position"></select>
       <button id="undo" title="Ctrl+Z">↶ Undo</button>
       <button id="redo" title="Ctrl+Y or Ctrl+Shift+Z">↷ Redo</button>
-      <span id="now"></span>
     </div>
-    <textarea id="code" spellcheck="false" style="margin-top:8px" aria-label="Your Python program"></textarea>
-    <pre id="out" aria-live="polite">The output of your program appears here.</pre>
-    <p class="hint">A command or position from the lists goes into the line where the cursor is.
-      The program is kept in this browser. Save it as a file before you close Webots for the day. The same
-      file runs on the real robot when you change the IP address.</p>
+    <div id="work">
+      <div>
+        <div id="editor">
+          <div id="gutter"><div id="numbers"></div></div>
+          <div id="pad">
+            <div id="layer"><div id="curline"></div><div id="errline"></div><pre id="paint" aria-hidden="true"></pre></div>
+            <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Your Python program"></textarea>
+          </div>
+          <div id="suggest" hidden></div>
+        </div>
+        <p class="hint">Type <code>robot.</code> to see what the robot can do. <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>Enter</kbd> or <kbd>Tab</kbd>
+          takes it, <kbd>Esc</kbd> closes the list, <kbd>Ctrl</kbd>+<kbd>Space</kbd> opens it. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs,
+          <kbd>Ctrl</kbd>+<kbd>S</kbd> saves (Mac: <kbd>Cmd</kbd>). A name underlined in red is one the robot does not know.</p>
+      </div>
+      <div id="side">
+        <div class="box"><h3>Help for the command at the cursor</h3><div id="help"></div></div>
+        <div class="row"><h3 style="margin:0">Output of your program</h3>
+          <button id="goerr" class="push danger">Go to the line with the error</button></div>
+        <pre id="out" aria-live="polite">Nothing has run yet.</pre>
+        <p class="hint" id="now" style="margin:0"></p>
+      </div>
+    </div>
+    <p class="hint">The program is kept in this browser while you work. Save it as a file before you close Webots for the day.
+      The same file runs on the real robot when you change the IP address in the first line.</p>
   </section>
 </main>
 <div id="toast" role="status"></div>
@@ -263,6 +352,7 @@ robot.close_connection()
 const pack = text => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 const unpack = text => new TextDecoder().decode(Uint8Array.from(atob(text), c => c.charCodeAt(0)));
 const name = decodeURIComponent((location.search.match(/[?&]name=([^&]*)/) || [, 'Ned2'])[1]);
+const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------------------------------------------------------------- the link to Webots
 let socket = null, state = null, lastState = 0, frame = localStorage.getItem('ned2.frame') || '';
@@ -299,19 +389,20 @@ const hello = () => send('hello', { frame });
 setInterval(() => {
   const on = Date.now() - lastState < 1500;
   $('link').className = on ? 'on' : '';
-  $('link').lastElementChild.textContent = on ? 'connected to the simulator'
+  $('link').lastElementChild.textContent = on ? 'connected'
     : 'not connected. Is the simulation running (not paused) in Webots?';
 }, 500);
 
 function receive(m) {
   if (m.kind === 'state') { state = m; lastState = Date.now(); show(); }
-  else if (m.kind === 'error') toast(m.text, true);
-  else if (m.kind === 'note') toast(m.text);
+  else if (m.kind === 'error') { endHold(false); toast(m.text, true); }
+  else if (m.kind === 'note') { endHold(false); toast(m.text); }
   else if (m.kind === 'output') {
     const out = $('out');
     if (m.clear) out.textContent = '';
     out.textContent += m.text;
     out.scrollTop = out.scrollHeight;
+    findErrorLine(out.textContent);
   }
 }
 let toastTimer = 0;
@@ -324,14 +415,16 @@ function toast(text, error) {
 
 // ---------------------------------------------------------------- building the tables once
 const UNIT = a => 'xyz'.includes(a) ? 'm' : 'rad';
+const WAY = { x: 'forward +', y: 'left +', z: 'up +', roll: 'turn about x', pitch: 'turn about y', yaw: 'turn about z' };
 $('pose').innerHTML = AXES.map(a => `<tr><td class="name">${a}</td><td class="value" id="p_${a}"></td>
   <td class="second" id="p2_${a}"></td></tr>`).join('');
-$('jogpose').innerHTML = AXES.map(a => `<tr><td class="name">${a}</td><td class="value" id="j_${a}"></td>
+$('jogpose').innerHTML = AXES.map(a => `<tr><td class="name"><b>${a}</b></td><td class="way" data-way="${a}">${WAY[a]}</td>
+  <td class="value" id="j_${a}"></td>
   <td class="second">${UNIT(a)}</td><td class="jog"><button data-jog="${a}" data-sign="-1" aria-label="${a} minus">−</button>
   <button data-jog="${a}" data-sign="1" aria-label="${a} plus">+</button></td></tr>`).join('');
-$('jogjoints').innerHTML = [0, 1, 2, 3, 4, 5].map(n => `<tr><td class="name">joint ${n + 1}</td>
+$('jogjoints').innerHTML = [0, 1, 2, 3, 4, 5].map(n => `<tr><td class="name"><b>joint ${n + 1}</b></td>
   <td class="value" id="q_${n}"></td><td class="second">rad</td><td class="second" id="q2_${n}"></td>
-  <td><div class="bar"><i id="qb_${n}"></i></div></td>
+  <td><div class="bar" title="Where the joint is between its two limits"><i id="qb_${n}"></i></div></td>
   <td class="jog"><button data-joint="${n}" data-sign="-1" aria-label="joint ${n + 1} minus">−</button>
   <button data-joint="${n}" data-sign="1" aria-label="joint ${n + 1} plus">+</button></td></tr>`).join('');
 
@@ -368,10 +461,12 @@ function show() {
     ? `PoseObject(${p}, metadata=PoseMetadata.v2(frame="${s.frame}"))` : `PoseObject(${p})`;
   $('jointline').textContent = `JointsPosition(${s.joints.map(q => fix(q, 3)).join(', ')})`;
   $('jogframe').textContent = s.frame || 'the robot base';
-  $('now').textContent = 'tool now: ' + s.pose.map((v, i) => fix(v, i < 3 ? 3 : 2)).join(', ');
+  for (const cell of document.querySelectorAll('td.way')) cell.style.visibility = s.frame ? 'hidden' : '';
+  $('now').textContent = 'Tool now: ' + s.pose.map((v, i) => fix(v, i < 3 ? 3 : 2)).join(', ');
   $('banner').className = s.collision ? 'show' : '';
-  $('status').textContent = (s.running ? 'program running · ' : '') + (s.moving ? 'moving' : 'ready')
+  $('status').textContent = (s.running ? 'program running' : s.moving ? 'moving' : 'ready')
     + (s.port !== 40001 ? ' · port ' + s.port : '');
+  $('status').className = s.running || s.moving ? 'busy' : '';
   $('run').disabled = s.running; $('stop').disabled = !s.running;
   $('open').disabled = s.open; $('close').disabled = !s.open;
   if (document.activeElement !== $('speed')) $('speed').value = [10, 25, 50, 100].includes(s.speed) ? s.speed : 100;
@@ -381,6 +476,7 @@ function show() {
     + ' · IR sensor DI5: ' + (s.conveyor.part_at_sensor ? 'LOW, a part is at the sensor' : 'HIGH, no part at the sensor');
   $('mirrortext').textContent = s.mirror.text;
   $('mirrorstart').disabled = s.mirror.on; $('mirrorstop').disabled = !s.mirror.on;
+  if (s.mirror.on) $('mirrorbox').open = true;
   if (s.mirror.on && document.activeElement !== $('mirrorip')) $('mirrorip').value = s.mirror.ip;
 
   const lists = JSON.stringify([s.frames, s.poses, s.workspaces, s.frame]);
@@ -406,36 +502,50 @@ function show() {
   }
 }
 
-// ---------------------------------------------------------------- buttons
+// ---------------------------------------------------------------- moving by hand
 for (const id of ['dist', 'angle'])
   $(id).addEventListener('click', e => {
     if (e.target.tagName !== 'BUTTON') return;
     for (const b of $(id).children) b.classList.toggle('sel', b === e.target);
   });
-const step = id => parseFloat($(id).querySelector('.sel').dataset.v);
-function jog(button) {
-  const sign = parseFloat(button.dataset.sign);
-  if (button.dataset.joint !== undefined)
-    send('jog_joint', { joint: +button.dataset.joint, by: sign * step('angle') * Math.PI / 180 });
-  else {
-    const axis = button.dataset.jog;
-    send('jog_pose', { axis, frame, by: sign * ('xyz'.includes(axis) ? step('dist') : step('angle') * Math.PI / 180) });
-  }
+const chosen = (id, what) => parseFloat($(id).querySelector('.sel').dataset[what]);
+const turning = b => b.dataset.joint !== undefined || !'xyz'.includes(b.dataset.jog);
+function jog(button) {              // one step
+  const by = parseFloat(button.dataset.sign) * (turning(button) ? chosen('angle', 'v') * Math.PI / 180 : chosen('dist', 'v'));
+  if (button.dataset.joint !== undefined) send('jog_joint', { joint: +button.dataset.joint, by });
+  else send('jog_pose', { axis: button.dataset.jog, frame, by });
 }
-let held = 0;
+// A short click is one step. Held longer than 0.2 s, the arm moves until the button is let go. While it is held the
+// page says so ten times a second; without that the simulator stops the arm by itself.
+let pressed = null, holdTimer = 0, holdBeat = 0;
+function beat() {
+  const b = pressed, sign = +b.dataset.sign, rate = turning(b) ? chosen('angle', 'rate') : chosen('dist', 'rate');
+  if (b.dataset.joint !== undefined) send('hold', { joint: +b.dataset.joint, sign, rate });
+  else send('hold', { axis: b.dataset.jog, sign, rate, frame });
+}
+function endHold(step) {
+  if (!pressed) return;
+  if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; if (step) jog(pressed); }
+  else { clearInterval(holdBeat); send('release'); }
+  pressed.classList.remove('held');
+  pressed = null;
+}
 document.addEventListener('pointerdown', e => {
   const b = e.target.closest('button[data-jog], button[data-joint]');
-  if (!b) return;
-  jog(b);
-  clearInterval(held);
-  held = setInterval(() => jog(b), 180);
+  if (!b || e.button) return;
+  endHold(false);
+  pressed = b;
+  holdTimer = setTimeout(() => { holdTimer = 0; b.classList.add('held'); beat(); holdBeat = setInterval(beat, 100); }, 200);
 });
-for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, () => clearInterval(held));
+for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => endHold(type === 'pointerup'));
+window.addEventListener('blur', () => endHold(false));
+document.addEventListener('contextmenu', e => { if (e.target.closest('td.jog')) e.preventDefault(); });
 document.addEventListener('keydown', e => {
   const b = e.target.closest && e.target.closest('button[data-jog], button[data-joint]');
   if (b && (e.key === 'Enter' || e.key === ' ') && !e.repeat) jog(b);
 });
 
+// ---------------------------------------------------------------- buttons
 document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -452,6 +562,7 @@ document.addEventListener('click', e => {
 });
 $('frame').onchange = () => { frame = $('frame').value; localStorage.setItem('ned2.frame', frame); hello(); };
 $('home').onclick = () => send('home');
+$('down').onclick = () => send('point_down');
 $('open').onclick = () => send('gripper', { open: true });
 $('close').onclick = () => send('gripper', { open: false });
 $('speed').onchange = () => send('speed', { percent: +$('speed').value });
@@ -474,18 +585,259 @@ $('moveteach').onclick = () => { send('move_sheet', sheetValues(true)); sheetTou
 $('moveonly').onclick = () => { send('move_sheet', sheetValues(false)); sheetTouched = false; };
 $('teach').onclick = () => send('teach_sheet', { name: $('wsname').value });
 
-// ---------------------------------------------------------------- the program
-const code = $('code');
-code.value = localStorage.getItem('ned2.program') || EXAMPLE;
-code.addEventListener('input', () => localStorage.setItem('ned2.program', code.value));
-code.addEventListener('keydown', e => {
-  if (e.key === 'Tab') { e.preventDefault(); type('    '); }
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('run').click(); }
-});
+function showTab(tab) {
+  document.body.dataset.tab = tab;
+  for (const b of $('tabs').children) { b.classList.toggle('sel', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); }
+  localStorage.setItem('ned2.tab', tab);
+  if (tab === 'program') requestAnimationFrame(() => { measure(); paint(); });
+}
+
+// ---------------------------------------------------------------- what the editor knows about PyNiryo 1.3
+// name: [values in the brackets, what it does, {value: explanation}, what comes back, what to insert ("|" = cursor)]
+const SHAPE = 'ObjectShape.SQUARE, ObjectShape.CIRCLE or ObjectShape.ANY (any shape)';
+const COLOR = 'ObjectColor.RED, ObjectColor.GREEN, ObjectColor.BLUE or ObjectColor.ANY (any colour)';
+const WS = 'Name of the workspace in quotes: the vision sheet the robot was taught. In the simulator "W1".';
+const HEIGHT = 'Metres added to the height of the grip. 0.0 grips at the sheet; a negative value goes lower, a positive value stays higher.';
+const POSITION = 'A PoseObject(x, y, z, roll, pitch, yaw) or a JointsPosition(j1 … j6).';
+const PIN = 'The connector on the back of the robot, e.g. PinID.DI5 (inputs DI1–DI5, outputs DO1–DO4).';
+const BELT = 'What robot.set_conveyor() gave back.';
+const METHODS = {
+  calibrate_auto: [[], 'Calibrates the motors if that is still needed. Call it once after connecting.', {}, '', ''],
+  update_tool: [[], 'Asks the robot which tool is mounted. Needed once before the gripper is used.', {}, '', ''],
+  close_connection: [[], 'Ends the connection. The last line of a program.', {}, '', ''],
+  set_arm_max_velocity: [['percentage_speed'], 'Sets how fast the arm moves from now on.', { percentage_speed: 'A number from 1 to 100 (percent of the top speed).' }, '', 'set_arm_max_velocity(50|)'],
+  set_learning_mode: [['enabled'], 'True switches the motors off so the real arm can be moved by hand; False switches them on again.', { enabled: 'True or False' }, '', 'set_learning_mode(False|)'],
+  clear_collision_detected: [[], 'After the arm has hit something it refuses to move. This clears that, so it moves again.', {}, '', ''],
+  wait: [['duration'], 'Waits before the next line runs.', { duration: 'Seconds, e.g. 0.5' }, '', 'wait(1.0|)'],
+  go_to_sleep: [[], 'Moves to the home position and switches the motors off.', {}, '', ''],
+  move: [['robot_position', 'linear=False'], 'Moves the arm to a position and waits until it is there.',
+    { robot_position: POSITION + ' In a pose x, y, z are metres and roll, pitch, yaw radians; pitch 1.57 points the gripper straight down.',
+      linear: 'True moves the tool tip in a straight line. False (the usual) lets the arm take its own way, which always works when the position can be reached.' },
+    '', 'move(PoseObject(0.25, 0.0, 0.20, 0.0, 1.57, 0.0)|)'],
+  move_to_home_pose: [[], 'Moves the arm to its home position, folded above the base.', {}, '', ''],
+  shift_pose: [['axis', 'shift_value', 'linear=False'], 'Moves the tool along or about one axis, starting from where it is.',
+    { axis: 'RobotAxis.X, .Y, .Z (along) or RobotAxis.ROLL, .PITCH, .YAW (turn about).', shift_value: 'Metres for X, Y, Z; radians for the turns. 0.05 = 5 cm.', linear: 'True = in a straight line.' },
+    '', 'shift_pose(RobotAxis.Z, 0.05|)'],
+  get_pose: [[], 'Reads where the tool tip is now.', {}, 'A PoseObject. Its values: pose.x, pose.y, pose.z (metres), pose.roll, pose.pitch, pose.yaw (radians).', ''],
+  get_joints: [[], 'Reads the six joint angles.', {}, 'A JointsPosition with six angles in radians.', ''],
+  pick: [['pick_position'], 'Picks at a position: opens the gripper, goes above the position, down, closes, and up again.',
+    { pick_position: POSITION + ' The position where the gripper closes.' }, '', 'pick(PoseObject(0.25, 0.0, 0.0, 0.0, 1.57, 0.0)|)'],
+  place: [['place_position'], 'Places at a position: goes above the position, down, opens the gripper, and up again.',
+    { place_position: POSITION + ' The position where the gripper opens.' }, '', 'place(PoseObject(0.0, -0.25, 0.01, 0.0, 1.57, -1.57)|)'],
+  pick_and_place: [['pick_pose', 'place_pos', 'dist_smoothing=0.0'], 'One pick followed by one place.',
+    { pick_pose: 'Where to pick: a PoseObject.', place_pos: 'Where to place: a PoseObject.', dist_smoothing: 'Leave it out.' }, '', 'pick_and_place(|)'],
+  grasp_with_tool: [[], 'Closes the gripper (with a vacuum pump: sucks).', {}, '', ''],
+  release_with_tool: [[], 'Opens the gripper (with a vacuum pump: lets go).', {}, '', ''],
+  open_gripper: [['speed=500', 'max_torque_percentage=100', 'hold_torque_percentage=30'], 'Opens the gripper. All values can be left out.',
+    { speed: '100 (slow) to 1000 (fast).', max_torque_percentage: 'Force while moving, 0 to 100.', hold_torque_percentage: 'Force while holding, 0 to 100.' }, '', 'open_gripper()|'],
+  close_gripper: [['speed=500', 'max_torque_percentage=100', 'hold_torque_percentage=20'], 'Closes the gripper. All values can be left out.',
+    { speed: '100 (slow) to 1000 (fast).', max_torque_percentage: 'Force while closing, 0 to 100.', hold_torque_percentage: 'Force while holding, 0 to 100.' }, '', 'close_gripper()|'],
+  vision_pick: [['workspace_name', 'height_offset=0.0', 'shape=ObjectShape.ANY', 'color=ObjectColor.ANY', 'obs_pose=None'],
+    'Looks at the workspace with the camera, picks one part that fits, and lifts it. The camera must see all four markers of the sheet before this line: move the arm above the sheet first.',
+    { workspace_name: WS, height_offset: HEIGHT, shape: SHAPE, color: COLOR, obs_pose: 'A pose to look from. Leave it out: the robot then looks from where it is.' },
+    'Three values: found (True when a part was picked, False when none was seen), shape and color of that part. Write: found, shape, color = robot.vision_pick("W1")',
+    'vision_pick("W1"|)'],
+  detect_object: [['workspace_name', 'shape=ObjectShape.ANY', 'color=ObjectColor.ANY'],
+    'Looks for a part with the camera and does not move. Use it to ask "is there still a part?" or "which colour is it?".',
+    { workspace_name: WS, shape: SHAPE, color: COLOR },
+    'Four values: found (True or False), the place on the sheet as [x, y, turn] with x and y from 0 to 1, shape, color. Write: found, place, shape, color = robot.detect_object("W1")',
+    'detect_object("W1"|)'],
+  move_to_object: [['workspace_name', 'height_offset', 'shape', 'color'], 'Looks for a part with the camera and moves the gripper above it, without gripping.',
+    { workspace_name: WS, height_offset: 'Metres above the part where the gripper stops, e.g. 0.05.', shape: SHAPE, color: COLOR },
+    'Three values: found, shape, color.', 'move_to_object("W1", 0.05, ObjectShape.ANY, ObjectColor.ANY|)'],
+  get_target_pose_from_cam: [['workspace_name', 'height_offset=0.0', 'shape=ObjectShape.ANY', 'color=ObjectColor.ANY'],
+    'Looks for a part with the camera and gives back the pose for gripping it. The robot does not move.',
+    { workspace_name: WS, height_offset: HEIGHT, shape: SHAPE, color: COLOR },
+    'Four values: found, pose (a PoseObject for robot.pick or robot.move), shape, color.', 'get_target_pose_from_cam("W1"|)'],
+  get_target_pose_from_rel: [['workspace_name', 'height_offset', 'x_rel', 'y_rel', 'yaw_rel'], 'Turns a place on the sheet into a pose for the robot. No camera needed.',
+    { workspace_name: WS, height_offset: HEIGHT, x_rel: '0 to 1 across the sheet; 0.5 is the middle.', y_rel: '0 to 1 across the sheet; 0.5 is the middle.', yaw_rel: 'Turn of the gripper in radians.' },
+    'A PoseObject.', 'get_target_pose_from_rel("W1", 0.0, 0.5, 0.5, 0.0|)'],
+  get_img_compressed: [[], 'Takes a picture with the camera.', {}, 'The picture as JPEG data. uncompress_image(…) turns it into an OpenCV image.', ''],
+  get_workspace_list: [[], 'Lists the workspaces the robot knows.', {}, 'A list of names, e.g. ["W1"].', ''],
+  save_pose: [['pose_name', 'pose'], 'Saves a position on the robot under a name.', { pose_name: 'A name in quotes.', pose: 'A PoseObject, e.g. robot.get_pose().' }, '', 'save_pose("my_pose", robot.get_pose()|)'],
+  get_pose_saved: [['pose_name'], 'Reads a position that was saved on the robot (in the Robot tab, or with save_pose).', { pose_name: 'The name in quotes.' }, 'A PoseObject for robot.move, robot.pick or robot.place.', 'get_pose_saved("|")'],
+  get_saved_pose_list: [[], 'Lists the names of the saved positions.', {}, 'A list of names.', ''],
+  delete_pose: [['pose_name'], 'Deletes a saved position.', { pose_name: 'The name in quotes.' }, '', 'delete_pose("|")'],
+  digital_read: [['pin_id'], 'Reads a digital input: is there voltage on it or not?', { pin_id: PIN }, 'PinState.HIGH or PinState.LOW. The IR sensor on DI5 is LOW while a part is in front of it.', 'digital_read(PinID.DI5|)'],
+  digital_write: [['pin_id', 'digital_state'], 'Switches a digital output on or off.', { pin_id: 'An output: PinID.DO1 to PinID.DO4.', digital_state: 'PinState.HIGH (on) or PinState.LOW (off).' }, '', 'digital_write(PinID.DO1, PinState.HIGH|)'],
+  analog_read: [['pin_id'], 'Reads the voltage on an analog input.', { pin_id: 'PinID.AI1 or PinID.AI2.' }, 'Volts, as a number.', 'analog_read(PinID.AI1|)'],
+  set_conveyor: [[], 'Activates the conveyor that is plugged into the robot. Needed once before the belt is run.', {}, 'The conveyor’s ID. Keep it: conveyor = robot.set_conveyor()', ''],
+  run_conveyor: [['conveyor_id', 'speed=50', 'direction=ConveyorDirection.FORWARD'], 'Starts the belt. It runs until stop_conveyor.',
+    { conveyor_id: BELT, speed: '0 to 100 percent.', direction: 'ConveyorDirection.FORWARD or ConveyorDirection.BACKWARD.' }, '', 'run_conveyor(conveyor, speed=50|)'],
+  stop_conveyor: [['conveyor_id'], 'Stops the belt.', { conveyor_id: BELT }, '', 'stop_conveyor(conveyor|)'],
+  control_conveyor: [['conveyor_id', 'control_on', 'speed', 'direction'], 'Starts or stops the belt in one command.',
+    { conveyor_id: BELT, control_on: 'True = run, False = stop.', speed: '0 to 100 percent.', direction: 'ConveyorDirection.FORWARD or ConveyorDirection.BACKWARD.' }, '', 'control_conveyor(conveyor, True, 50, ConveyorDirection.FORWARD|)'],
+  unset_conveyor: [['conveyor_id'], 'Deactivates the conveyor at the end of the program.', { conveyor_id: BELT }, '', 'unset_conveyor(conveyor|)'],
+  get_conveyors_feedback: [[], 'Reads the state of the conveyors.', {}, 'A list with one entry per conveyor: is it running, at which speed and in which direction.', ''],
+  led_ring_solid: [['color'], 'Lights the ring at the robot’s base in one colour.', { color: 'Red, green, blue from 0 to 255 in square brackets: [0, 255, 0] is green.' }, '', 'led_ring_solid([0, 255, 0]|)'],
+  led_ring_flashing: [['color', 'period=0', 'iterations=0', 'wait=False'], 'Makes the light ring flash. The simulator shows the colour without flashing.',
+    { color: '[red, green, blue], each 0 to 255.', period: 'Seconds per flash.', iterations: 'How many flashes; 0 = until the next command.', wait: 'True waits until the flashing is over.' }, '', 'led_ring_flashing([255, 0, 0]|)'],
+  led_ring_turn_off: [[], 'Switches the light ring off.', {}, '', ''],
+  say: [['text', 'language=0'], 'The real robot speaks the text. The simulator writes it into the Webots console.', { text: 'The text in quotes.', language: '0 = English.' }, '', 'say("|")'],
+  inverse_kinematics: [['pose'], 'Calculates the joint angles for a pose without moving.', { pose: 'A PoseObject.' }, 'A JointsPosition.', 'inverse_kinematics(|)'],
+  forward_kinematics: [['joints'], 'Calculates where the tool would be for given joint angles, without moving.', { joints: 'A JointsPosition.' }, 'A PoseObject.', 'forward_kinematics(|)'],
+};
+const OLD = { move_pose: 'move', move_joints: 'move', move_linear_pose: 'move', move_relative: 'move', move_linear_relative: 'move',
+  pick_from_pose: 'pick', place_from_pose: 'place', shift_linear_pose: 'shift_pose', jog_joints: 'jog', jog_pose: 'jog',
+  execute_trajectory_from_poses: 'execute_trajectory', execute_trajectory_from_poses_and_joints: 'execute_trajectory' };
+const NOT_SIMULATED = new Set(('activate_electromagnet deactivate_electromagnet setup_electromagnet get_gripper_specs get_sound_duration '
+  + 'pull_air_vacuum_pump push_air_vacuum_pump save_last_learned_trajectory update_trajectory_infos').split(' '));
+const ALL_METHODS = new Set(('activate_electromagnet analog_read analog_write calibrate calibrate_auto clean_trajectory_memory '
+  + 'clear_collision_detected close_connection close_gripper connect control_conveyor control_gripper deactivate_electromagnet '
+  + 'delete_dynamic_frame delete_pose delete_trajectory delete_workspace detect_object digital_read digital_write edit_dynamic_frame '
+  + 'enable_tcp execute_registered_trajectory execute_trajectory execute_trajectory_from_poses execute_trajectory_from_poses_and_joints '
+  + 'forward_kinematics get_analog_io_state get_camera_intrinsics get_connected_conveyors_id get_conveyors_feedback get_current_tool_id '
+  + 'get_current_tool_position get_custom_button_state get_digital_io_state get_gripper_specs get_hardware_status get_home_pose '
+  + 'get_image_parameters get_img_compressed get_joints get_learning_mode get_pose get_pose_quat get_pose_saved get_saved_dynamic_frame '
+  + 'get_saved_dynamic_frame_list get_saved_pose_list get_saved_trajectory_list get_sound_duration get_sounds get_target_pose_from_cam '
+  + 'get_target_pose_from_rel get_tcp get_trajectory_saved get_workspace_list get_workspace_points get_workspace_poses get_workspace_ratio '
+  + 'go_to_sleep grasp_with_tool inverse_kinematics jog jog_control jog_joints jog_pose led_ring_alternate led_ring_breath led_ring_chase '
+  + 'led_ring_custom led_ring_flashing led_ring_go_up led_ring_go_up_down led_ring_rainbow led_ring_rainbow_chase led_ring_rainbow_cycle '
+  + 'led_ring_snake led_ring_solid led_ring_turn_off led_ring_wipe move move_joints move_linear_pose move_linear_relative move_pose '
+  + 'move_relative move_to_home_pose move_to_object need_calibration open_gripper pick pick_and_place pick_from_pose place place_from_pose '
+  + 'play_sound pull_air_vacuum_pump push_air_vacuum_pump release_with_tool reset_home_pose reset_tcp run_conveyor '
+  + 'save_dynamic_frame_from_points save_dynamic_frame_from_poses save_last_learned_trajectory save_pose save_trajectory '
+  + 'save_workspace_from_points save_workspace_from_robot_poses say set_arm_max_velocity set_brightness set_contrast set_conveyor '
+  + 'set_home_pose set_jog_control set_learning_mode set_led_color set_multithreading_timeout set_pin_mode set_saturation set_tcp '
+  + 'set_volume setup_electromagnet shift_linear_pose shift_pose stop_conveyor stop_sound tool_reboot unset_conveyor update_tool '
+  + 'update_trajectory_infos vision_pick wait').split(' '));
+const ENUMS = {
+  ObjectShape: { SQUARE: 'a square part', CIRCLE: 'a round part', ANY: 'any shape' },
+  ObjectColor: { RED: '', GREEN: '', BLUE: '', ANY: 'any colour' },
+  PinState: { HIGH: 'voltage on the pin / switched on', LOW: 'no voltage / switched off' },
+  PinID: { DI1: 'digital input 1', DI2: 'digital input 2', DI3: 'digital input 3', DI4: 'digital input 4', DI5: 'digital input 5: the IR sensor in our lab',
+    DO1: 'digital output 1', DO2: 'digital output 2', DO3: 'digital output 3', DO4: 'digital output 4',
+    AI1: 'analog input 1', AI2: 'analog input 2', AO1: 'analog output 1', AO2: 'analog output 2' },
+  PinMode: { INPUT: '', OUTPUT: '' },
+  ConveyorDirection: { FORWARD: '', BACKWARD: '' },
+  RobotAxis: { X: 'along x', Y: 'along y', Z: 'up and down', ROLL: 'turn about x', PITCH: 'turn about y', YAW: 'turn about z' },
+  ToolID: { NONE: '', GRIPPER_1: 'the standard gripper', GRIPPER_2: 'the large gripper', GRIPPER_3: 'the adaptive gripper', ELECTROMAGNET_1: '', VACUUM_PUMP_1: '', VACUUM_PUMP_2: '' },
+  CalibrateMode: { AUTO: '', MANUAL: '' },
+};
+// things that are not robot.something
+const WORDS = {
+  NiryoRobot: [['ip_address'], 'Connects to a robot. The first line after the import.', { ip_address: 'In quotes. "127.0.0.1" is the simulator on this computer; the real robot is "169.254.200.200" on the cable or "10.10.10.10" in its own Wi-Fi.' }, 'The robot. Keep it: robot = NiryoRobot("127.0.0.1")', 'NiryoRobot("127.0.0.1"|)'],
+  PoseObject: [['x', 'y', 'z', 'roll', 'pitch', 'yaw'], 'A position of the tool tip together with the direction of the gripper.',
+    { x: 'Metres forward from the middle of the robot’s base.', y: 'Metres to the left (negative: to the right).', z: 'Metres above the table the robot stands on.',
+      roll: 'Radians. 0.0 for a gripper that points straight down.', pitch: 'Radians. 1.57 points the gripper straight down, 0.0 straight forward.', yaw: 'Radians. Turns the gripper about the vertical.' },
+    'A pose for robot.move, robot.pick, robot.place.', 'PoseObject(0.25, 0.0, 0.20, 0.0, 1.57, 0.0|)'],
+  JointsPosition: [['joint_1', 'joint_2', 'joint_3', 'joint_4', 'joint_5', 'joint_6'], 'A position given as the six joint angles, counted from the base.',
+    { joint_1: 'Radians.', joint_2: 'Radians.', joint_3: 'Radians.', joint_4: 'Radians.', joint_5: 'Radians.', joint_6: 'Radians.' }, 'A position for robot.move.', 'JointsPosition(0.0, 0.5, -1.25, 0.0, 0.0, 0.0|)'],
+  NiryoRobotException: [null, 'The error the robot raises when it refuses a command. Use it after "except".', {}, '', 'NiryoRobotException'],
+  uncompress_image: [['compressed_image'], 'Turns the picture from robot.get_img_compressed() into an OpenCV image.', { compressed_image: 'What get_img_compressed gave back.' }, 'An image (NumPy array).', 'uncompress_image(|)'],
+  print: [['text', '…'], 'Writes text or values into the output box. Several values are separated by commas.', { text: 'A text in quotes, or a variable.' }, '', 'print(|)'],
+  range: [['count'], 'The numbers 0, 1, 2 … up to count − 1. Used as: for i in range(3):', { count: 'How many times.' }, '', 'range(|)'],
+  round: [['number', 'digits'], 'Rounds a number.', { number: 'The number.', digits: 'How many digits after the point.' }, 'The rounded number.', 'round(|)'],
+  len: [['list'], 'How many entries a list has.', { list: 'A list or a text.' }, 'A whole number.', 'len(|)'],
+};
+const SNIPPETS = {
+  for: ['repeat a number of times', 'for i in range(3):\n    |'],
+  while: ['repeat as long as something is true', 'while |:\n    '],
+  if: ['do it only when something is true', 'if |:\n    '],
+  else: ['otherwise', 'else:\n    |'],
+  elif: ['otherwise, when …', 'elif |:\n    '],
+  try: ['catch a refused command', 'try:\n    |\nexcept NiryoRobotException as error:\n    print("The robot refused:", error)'],
+  True: ['yes / on', 'True'], False: ['no / off', 'False'], None: ['nothing', 'None'], break: ['leave the loop', 'break'],
+  not: ['the opposite', 'not '], and: ['both', 'and '], or: ['one of them', 'or '], in: ['', 'in '], def: ['define your own command', 'def |():\n    '],
+  import: ['', 'import '], from: ['', 'from pyniryo import *'], return: ['', 'return '], pass: ['do nothing', 'pass'], continue: ['next round of the loop', 'continue'],
+};
+const VALUES_FOR = {             // after "name=" inside the brackets
+  shape: Object.keys(ENUMS.ObjectShape).map(m => 'ObjectShape.' + m), color: Object.keys(ENUMS.ObjectColor).map(m => 'ObjectColor.' + m),
+  direction: ['ConveyorDirection.FORWARD', 'ConveyorDirection.BACKWARD'], linear: ['True', 'False'], wait: ['True', 'False'],
+};
+const NAMES_OF = {               // what may stand in the quotes of the first value
+  workspace: ['vision_pick', 'detect_object', 'move_to_object', 'get_target_pose_from_cam', 'get_target_pose_from_rel'],
+  pose: ['get_pose_saved', 'delete_pose'],
+};
+const KEYWORDS = new Set(('False None True and as assert break class continue def del elif else except finally for from global if import '
+  + 'in is lambda not or pass raise return try while with').split(' '));
+const BUILTINS = new Set('print range len int float str round abs min max list sum enumerate zip sorted bool'.split(' '));
+
+// ---------------------------------------------------------------- the editor: a text box with a coloured copy behind it
+const code = $('code'), LINE = 20, PAD_TOP = 10, PAD_LEFT = 12;
+let charWidth = 7.8, errorLine = 0;
+function measure() {
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:13px/20px var(--mono)';
+  probe.textContent = 'x'.repeat(100);
+  $('editor').appendChild(probe);
+  if (probe.offsetWidth) charWidth = probe.getBoundingClientRect().width / 100;
+  probe.remove();
+}
+const robotNames = text => new Set(['robot', ...[...text.matchAll(/([A-Za-z_]\w*)\s*=\s*NiryoRobot\s*\(/g)].map(m => m[1])]);
+const TOKEN = /(#[^\n]*)|((?:[rRbBfF]{0,2})(?:"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?))|((?:\b\d[\d_]*\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|([A-Za-z_]\w*)|(\s+)|([\s\S])/g;
+function colour(text, caret) {
+  const robots = robotNames(text);
+  let html = '', before = '', owner = '';          // the last sign that was not a space, and the word before a dot
+  for (const m of text.matchAll(TOKEN)) {
+    const t = esc(m[0]);
+    if (m[1]) html += `<span class="t-com">${t}</span>`;
+    else if (m[2]) html += `<span class="t-str">${t}</span>`;
+    else if (m[3]) html += `<span class="t-num">${t}</span>`;
+    else if (m[4]) {
+      const word = m[4], typing = m.index + word.length === caret;
+      let kind = '';
+      if (before === '.') {
+        if (robots.has(owner)) kind = ALL_METHODS.has(word) ? 't-fn' : typing ? '' : 't-bad';
+        else if (ENUMS[owner]) kind = word in ENUMS[owner] ? 't-cls' : typing ? '' : 't-bad';
+      } else if (KEYWORDS.has(word)) kind = 't-key';
+      else if (ENUMS[word] || (WORDS[word] && /^[A-Z]/.test(word))) kind = 't-cls';
+      else if (BUILTINS.has(word)) kind = 't-fn';
+      html += kind ? `<span class="${kind}">${t}</span>` : t;
+      if (before !== '.') owner = word;
+    } else html += t;
+    if (!m[5]) { if (!m[4] && m[0] !== '.') owner = ''; before = m[4] ? 'w' : m[0]; }
+  }
+  return html;
+}
+function paint() {
+  const text = code.value, lines = text.split('\n').length;
+  $('paint').innerHTML = colour(text, code.selectionStart) + '\n';
+  if ($('numbers').childElementCount !== lines || $('numbers').dataset.err !== String(errorLine)) {
+    $('numbers').dataset.err = errorLine;
+    $('numbers').innerHTML = Array.from({ length: lines }, (_, n) =>
+      `<span${n + 1 === errorLine ? ' class="err" title="The error is in this line"' : ''}>${n + 1}</span>`).join('');
+  }
+  scrolled();
+}
+function scrolled() {
+  $('layer').style.transform = `translate(${-code.scrollLeft}px, ${-code.scrollTop}px)`;
+  $('numbers').style.transform = `translateY(${-code.scrollTop}px)`;
+  const line = code.value.slice(0, code.selectionStart).split('\n').length;
+  $('curline').style.top = PAD_TOP + (line - 1) * LINE + 'px';
+  $('errline').style.display = errorLine ? 'block' : 'none';
+  $('errline').style.top = PAD_TOP + (errorLine - 1) * LINE + 'px';
+  if (!$('suggest').hidden) place();
+}
+code.addEventListener('scroll', scrolled);
+function changed() {
+  localStorage.setItem('ned2.program', code.value);
+  if (errorLine) { errorLine = 0; $('goerr').style.display = 'none'; }
+  paint(); showFile();
+}
+function findErrorLine(output) {     // Python names the line; the last one named in the student's file is the one to look at
+  const found = [...output.matchAll(/File "(?:[^"]*[\\/])?program\.py", line (\d+)/g)].pop();
+  errorLine = found ? +found[1] : 0;
+  $('goerr').style.display = errorLine ? 'inline-block' : 'none';
+  $('goerr').textContent = `Go to line ${errorLine}, where it stopped`;
+  paint();
+}
+function goToLine(n) {
+  const lines = code.value.split('\n'), start = lines.slice(0, n - 1).join('\n').length + (n > 1 ? 1 : 0);
+  code.focus();
+  code.setSelectionRange(start, start + (lines[n - 1] || '').length);
+  code.scrollTop = Math.max(0, PAD_TOP + (n - 1) * LINE - code.clientHeight / 2);
+  scrolled();
+}
+$('goerr').onclick = () => goToLine(errorLine);
+$('numbers').onclick = e => { if (e.target.tagName === 'SPAN') goToLine(+e.target.textContent); };
+
 function type(text) {            // like typing: Undo takes it back
   code.focus();
-  if (!document.execCommand('insertText', false, text)) code.setRangeText(text, code.selectionStart, code.selectionEnd, 'end');
-  localStorage.setItem('ned2.program', code.value);
+  if (!document.execCommand('insertText', false, text)) {
+    code.setRangeText(text, code.selectionStart, code.selectionEnd, 'end');
+    changed();
+  }
 }
 function addLine(text) {         // whole lines, indented like the line the cursor is in
   const start = code.selectionStart;
@@ -498,15 +850,287 @@ function addLine(text) {         // whole lines, indented like the line the curs
   type((atLineStart ? '' : '\n' + indent) + lines + '\n' + (atLineStart ? indent : ''));
 }
 function replaceAll(text) {
-  code.focus(); code.select(); type(text); code.setSelectionRange(0, 0); code.scrollTop = 0;
+  code.focus(); code.select(); type(text); code.setSelectionRange(0, 0); code.scrollTop = 0; changed();
 }
-function showTab(tab) {
-  document.body.dataset.tab = tab;
-  for (const b of $('tabs').children) { b.classList.toggle('sel', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); }
-  localStorage.setItem('ned2.tab', tab);
-}
-showTab(localStorage.getItem('ned2.tab') || 'robot');
 
+// ---------------------------------------------------------------- the list of suggestions
+let offers = [], picked = 0, replaceFrom = 0;
+function lineBefore() {
+  const pos = code.selectionStart;
+  return code.value.slice(code.value.lastIndexOf('\n', pos - 1) + 1, pos);
+}
+function inText(before) {        // is the cursor inside quotes or a comment?
+  let quote = '';
+  for (let i = 0; i < before.length; i++) {
+    const c = before[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; }
+    else if (c === '"' || c === "'") quote = c;
+    else if (c === '#') return '#';
+  }
+  return quote;
+}
+function call(upTo) {            // the command whose brackets the cursor is in: its name, which value, and the value's text
+  const text = code.value;
+  let depth = 0, commas = 0, value = upTo;
+  for (let i = upTo - 1; i >= Math.max(0, upTo - 1500); i--) {
+    const c = text[i];
+    if (c === ')' || c === ']' || c === '}') depth++;
+    else if (c === '[' || c === '{') { if (depth) depth--; else return null; }
+    else if (c === ',' && !depth) { if (!commas) value = i + 1; commas++; }
+    else if (c === '(') {
+      if (depth) { depth--; continue; }
+      const m = text.slice(Math.max(0, i - 80), i).match(/(?:([A-Za-z_]\w*)\s*\.\s*)?([A-Za-z_]\w*)\s*$/);
+      if (!m) return null;
+      if (!commas) value = i + 1;
+      return { owner: m[1] || '', name: m[2], index: commas, value: text.slice(value, upTo) };
+    }
+  }
+  return null;
+}
+const entry = (owner, word) => owner ? (robotNames(code.value).has(owner) ? METHODS[word] : null) : WORDS[word];
+function suggest(forced) {
+  const before = lineBefore(), pos = code.selectionStart, inside = inText(before);
+  let list = [], prefix = '', m;
+  if (inside === '#') return hide();
+  if (inside) {
+    m = before.match(/\.?\s*([A-Za-z_]\w*)\(\s*["']([^"']*)$/);
+    if (!m) return hide();
+    prefix = m[2];
+    const close = code.value[pos] === inside ? '' : inside;
+    let names = [];
+    if (NAMES_OF.workspace.includes(m[1])) names = ((state && state.workspaces) || ['W1']).map(n => [n, 'workspace']);
+    else if (NAMES_OF.pose.includes(m[1])) names = ((state && state.poses) || []).map(n => [n, 'saved position']);
+    else if (m[1] === 'NiryoRobot') names = [['127.0.0.1', 'the simulator on this computer'], ['169.254.200.200', 'real robot on the cable'], ['10.10.10.10', 'real robot in its own Wi-Fi']];
+    list = names.map(([n, text]) => ({ label: n, text, insert: n + close }));
+  } else if ((m = before.match(/([A-Za-z_]\w*)\.(\w*)$/))) {
+    prefix = m[2];
+    if (ENUMS[m[1]]) list = Object.entries(ENUMS[m[1]]).map(([n, text]) => ({ label: n, text, insert: n }));
+    else if (robotNames(code.value).has(m[1])) {
+      const follows = code.value[pos] === '(';
+      list = Object.entries(METHODS).map(([n, d]) => ({ label: n, text: d[1], doc: ['robot', n],
+        insert: follows ? n : d[4] || (d[0].length ? n + '(|)' : n + '()') }));
+      list.push(...[...ALL_METHODS].filter(n => !METHODS[n]).map(n => ({ label: n, insert: follows ? n : n + '(|)', rare: true,
+        text: OLD[n] ? `old form: use ${OLD[n]}` : NOT_SIMULATED.has(n) ? 'real robot only, not in the simulator' : '' })));
+    } else return hide();
+  } else if ((m = before.match(/([A-Za-z_]\w*)\s*=\s*(\w*)$/)) && VALUES_FOR[m[1]] && call(pos)) {
+    prefix = m[2];
+    list = VALUES_FOR[m[1]].map(n => ({ label: n, text: '', insert: n }));
+  } else {
+    m = before.match(/(?:^|[^\w.])([A-Za-z_]\w*)$/);
+    prefix = m ? m[1] : '';
+    if (prefix.length < 2 && !forced) return hide();
+    const here = call(pos), doc = here && entry(here.owner, here.name);
+    if (doc && doc[0]) list.push(...doc[0].filter(p => p.includes('=')).map(p => p.split('=')[0])
+      .map(n => ({ label: n + '=', text: 'a value of ' + here.name, insert: n + '=' })));
+    list.push(...Object.entries(WORDS).map(([n, d]) => ({ label: n, text: d[1], insert: d[4], doc: ['', n] })));
+    list.push(...Object.keys(ENUMS).map(n => ({ label: n, text: Object.keys(ENUMS[n]).join(', '), insert: n + '.' })));
+    list.push(...Object.entries(SNIPPETS).map(([n, d]) => ({ label: n, text: d[0], insert: d[1] })));
+    const known = new Set(list.map(o => o.label));
+    const mine = new Set([...code.value.matchAll(/[A-Za-z_]\w{2,}/g)].map(w => w[0]));
+    mine.delete(prefix);
+    list.push(...[...mine].filter(n => !known.has(n) && !KEYWORDS.has(n) && !ALL_METHODS.has(n)).map(n => ({ label: n, text: 'used in your program', insert: n, rare: true })));
+  }
+  const low = prefix.toLowerCase();
+  const rank = o => { const at = o.label.toLowerCase().indexOf(low); return at < 0 ? -1 : (at ? 2 : 0) + (o.rare ? 1 : 0); };
+  offers = list.filter(o => rank(o) >= 0 && o.label !== prefix).sort((a, b) => rank(a) - rank(b));
+  if (!offers.length) return hide();
+  replaceFrom = pos - prefix.length; picked = 0;
+  draw(); $('suggest').hidden = false; place();
+}
+function draw() {
+  $('suggest').innerHTML = offers.map((o, n) => `<div data-n="${n}"${n === picked ? ' class="sel"' : ''}><b>${esc(o.label)}</b><span>${esc(o.text || '')}</span></div>`).join('');
+  const row = $('suggest').children[picked];
+  if (row) row.scrollIntoView({ block: 'nearest' });
+  if (offers[picked] && offers[picked].doc) showHelp(...offers[picked].doc, -1, '');
+}
+function place() {
+  const before = code.value.slice(0, replaceFrom), line = before.split('\n').length;
+  const columns = [...before.slice(before.lastIndexOf('\n') + 1)].reduce((c, ch) => ch === '\t' ? c + 4 - c % 4 : c + 1, 0);
+  const box = $('suggest'), pad = $('pad');
+  const x = pad.offsetLeft + PAD_LEFT + columns * charWidth - code.scrollLeft;
+  const y = PAD_TOP + line * LINE - code.scrollTop;
+  box.style.left = Math.max(pad.offsetLeft, Math.min(x, $('editor').clientWidth - 270)) + 'px';
+  box.style.top = (y + box.offsetHeight > $('editor').clientHeight + 150 && y > box.offsetHeight + LINE ? y - LINE - box.offsetHeight - 2 : y + 2) + 'px';
+  if (y < 0 || y > $('editor').clientHeight + LINE) hide();
+}
+function hide() { $('suggest').hidden = true; offers = []; }
+function take(n) {
+  const offer = offers[n];
+  if (!offer) return;
+  const text = offer.insert, at = text.indexOf('|');
+  const lineStart = code.value.lastIndexOf('\n', replaceFrom - 1) + 1;
+  const indent = code.value.slice(lineStart).match(/^[ \t]*/)[0];
+  const clean = text.replace('|', '').split('\n').join('\n' + indent);
+  code.setSelectionRange(replaceFrom, code.selectionStart);
+  hide();
+  type(clean);
+  if (at >= 0) {
+    const cursor = replaceFrom + text.slice(0, at).split('\n').join('\n' + indent).length;
+    code.setSelectionRange(cursor, cursor);
+  }
+  paint(); help();
+  if (/[.=]$/.test(clean) || /\("$/.test(text.slice(0, Math.max(at, 0)))) suggest(true);
+}
+$('suggest').addEventListener('mousedown', e => {
+  e.preventDefault();
+  const row = e.target.closest('div[data-n]');
+  if (row) take(+row.dataset.n);
+});
+
+// ---------------------------------------------------------------- help for the command at the cursor
+const TIP = `<p style="margin-top:0">Put the cursor into a command, for example between the brackets of
+  <code>robot.vision_pick( )</code>. This box then explains what it does, what each value means and what comes back.</p>
+  <p>Typing <code>robot.</code> opens the list of everything the robot can do.</p>`;
+function showHelp(owner, word, index, value) {
+  const d = owner ? METHODS[word] : WORDS[word];
+  if (!d) return false;
+  const [values, does, about, back] = d;
+  const named = (value.match(/^\s*([A-Za-z_]\w*)\s*=(?!=)/) || [])[1];
+  const names = (values || []).map(v => v.split('=')[0]);
+  const active = named && names.includes(named) ? named : !named && index >= 0 ? names[Math.min(index, names.length - 1)] : '';
+  let html = `<div class="sig">${owner ? esc(owner) + '.' : ''}<b>${esc(word)}</b>` + (values ? '(' + values.map(v =>
+    v.split('=')[0] === active ? `<mark>${esc(v)}</mark>` : esc(v)).join(', ') + ')' : '') + '</div>';
+  html += `<p>${esc(does)}</p>`;
+  if (names.length) html += '<dl>' + names.filter(n => about[n]).map(n =>
+    `<dt${n === active ? ' class="on"' : ''}>${esc(n)}</dt><dd>${esc(about[n])}</dd>`).join('') + '</dl>';
+  if ((values || []).some(v => v.includes('='))) html += '<p class="hint">Values with “=” can be left out; then the value after the “=” is used.</p>';
+  if (back) html += `<p class="ret"><b>Gives back:</b> ${esc(back)}</p>`;
+  $('help').innerHTML = html;
+  return true;
+}
+function help() {
+  if (!$('suggest').hidden && offers[picked] && offers[picked].doc) return;
+  const pos = code.selectionStart, text = code.value, robots = robotNames(text);
+  const here = call(pos);
+  if (here && (!here.owner || robots.has(here.owner)) && showHelp(here.owner && 'robot', here.name, here.index, here.value)) return;
+  // otherwise the word the cursor is in
+  let from = pos, to = pos;
+  while (from > 0 && /\w/.test(text[from - 1])) from--;
+  while (to < text.length && /\w/.test(text[to])) to++;
+  const word = text.slice(from, to), owner = (text.slice(Math.max(0, from - 40), from).match(/([A-Za-z_]\w*)\s*\.\s*$/) || [])[1] || '';
+  if (word && owner && robots.has(owner)) {
+    if (showHelp('robot', word, -1, '')) return;
+    if (ALL_METHODS.has(word)) {
+      $('help').innerHTML = `<div class="sig">robot.<b>${esc(word)}</b>(…)</div><p class="warn">` + (OLD[word]
+        ? `An old form that newer robots may drop. Use <code>robot.${OLD[word]}</code> for this.`
+        : NOT_SIMULATED.has(word) ? 'The real robot knows this command, the simulator does not.'
+        : 'A PyNiryo command this box has no explanation for. The PyNiryo documentation describes it.') + '</p>';
+      return;
+    }
+    const starts = [...Object.keys(METHODS), ...ALL_METHODS].filter((n, i, all) => n.startsWith(word) && all.indexOf(n) === i);
+    if (to === pos && starts.length) {
+      $('help').innerHTML = `<div class="sig">robot.<b>${esc(word)}</b>…</div><p>Commands that start like this: ${starts.slice(0, 8).map(n => `<code>${n}</code>`).join(', ')}${starts.length > 8 ? ' …' : ''}.
+        <kbd>Ctrl</kbd>+<kbd>Space</kbd> opens the list.</p>`;
+      return;
+    }
+    $('help').innerHTML = `<div class="sig">robot.<b>${esc(word)}</b></div><p class="warn">The robot has no command with this name.
+      Check the spelling, or delete back to the dot and choose from the list.</p>`;
+    return;
+  }
+  if (word && owner && ENUMS[owner]) {
+    $('help').innerHTML = `<div class="sig">${esc(owner)}.<b>${esc(word)}</b></div><p>${word in ENUMS[owner] ? esc(ENUMS[owner][word] || 'One of: ' + Object.keys(ENUMS[owner]).join(', '))
+      : 'Not a value of ' + esc(owner) + '. Possible: ' + Object.keys(ENUMS[owner]).join(', ')}</p>`;
+    return;
+  }
+  if (word && !owner && showHelp('', word, -1, '')) return;
+  $('help').innerHTML = TIP;
+}
+
+// ---------------------------------------------------------------- keys in the editor
+code.value = localStorage.getItem('ned2.program') || EXAMPLE;
+code.addEventListener('input', e => {
+  changed();
+  if (e.inputType === 'insertText' && e.data && e.data.length === 1 && /[\w."'=]/.test(e.data)) suggest(false);
+  else if (!$('suggest').hidden && /^(insertText|deleteContentBackward)$/.test(e.inputType || '')) suggest(false);
+  else hide();
+  help();
+});
+code.addEventListener('keydown', e => {
+  const open = !$('suggest').hidden, mod = e.ctrlKey || e.metaKey;
+  if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    e.preventDefault(); picked = (picked + (e.key === 'ArrowDown' ? 1 : offers.length - 1)) % offers.length; draw();
+  } else if (open && (e.key === 'Enter' || e.key === 'Tab') && !mod) { e.preventDefault(); take(picked); }
+  else if (open && e.key === 'Escape') { e.preventDefault(); hide(); help(); }
+  else if (e.key === ' ' && e.ctrlKey) { e.preventDefault(); suggest(true); }
+  else if (e.key === 'Enter' && mod) { e.preventDefault(); $('run').click(); }
+  else if (e.key === 'Tab') {
+    e.preventDefault();
+    if (e.shiftKey) unindent(); else type('    ');
+  } else if (e.key === 'Enter' && code.selectionStart === code.selectionEnd) {      // keep the indentation; one level more after ":"
+    const before = lineBefore();
+    e.preventDefault();
+    type('\n' + before.match(/^[ \t]*/)[0] + (/:\s*(#.*)?$/.test(before) && !inText(before.replace(/#.*$/, '')) ? '    ' : ''));
+    code.blur(); code.focus();           // makes the browser scroll the cursor into view
+  } else if (e.key === 'Backspace' && code.selectionStart === code.selectionEnd && /^( {4})+$/.test(lineBefore())) {
+    e.preventDefault();
+    code.setSelectionRange(code.selectionStart - 4, code.selectionStart); document.execCommand('delete');
+  }
+});
+function unindent() {
+  const pos = code.selectionStart, start = code.value.lastIndexOf('\n', pos - 1) + 1;
+  const spaces = Math.min(4, code.value.slice(start).match(/^ */)[0].length);
+  if (!spaces) return;
+  code.setSelectionRange(start, start + spaces); document.execCommand('delete');
+  code.setSelectionRange(Math.max(start, pos - spaces), Math.max(start, pos - spaces));
+}
+for (const kind of ['keyup', 'click', 'focus']) code.addEventListener(kind, e => {
+  if (e.type === 'keyup' && !/^(Arrow|Home|End|Page)/.test(e.key)) return;      // only when the cursor was moved
+  if (e.type === 'click' || /^(ArrowLeft|ArrowRight|Home|End|Page)/.test(e.key || '')) hide();
+  paint(); help();
+});
+code.addEventListener('blur', () => setTimeout(hide, 150));
+
+// ---------------------------------------------------------------- files
+let fileHandle = null, fileName = localStorage.getItem('ned2.filename') || '';
+function showFile() {
+  const saved = localStorage.getItem('ned2.saved');
+  $('filename').innerHTML = fileName ? `<b>${esc(fileName)}</b>` : 'not saved as a file yet';
+  $('filename').className = fileName && saved !== null && saved !== code.value ? 'changed' : '';
+}
+function remember(name) {
+  fileName = name; localStorage.setItem('ned2.filename', name); localStorage.setItem('ned2.saved', code.value); showFile();
+}
+const PYTHON = [{ description: 'Python program', accept: { 'text/x-python': ['.py'] } }];
+async function save(asNew) {
+  if (window.showSaveFilePicker) {            // Chrome and Edge: writes into the file itself, the second time without asking
+    try {
+      if (!fileHandle || asNew) fileHandle = await window.showSaveFilePicker({ suggestedName: fileName || 'my_program.py', types: PYTHON });
+      const file = await fileHandle.createWritable();
+      await file.write(code.value); await file.close();
+      remember(fileHandle.name); toast('Saved: ' + fileHandle.name);
+    } catch (error) {
+      if (error.name !== 'AbortError') toast('The file could not be saved: ' + error.message, true);
+    }
+    return;
+  }
+  const a = document.createElement('a');      // other browsers: the file goes to the Downloads folder
+  a.href = URL.createObjectURL(new Blob([code.value], { type: 'text/x-python' }));
+  a.download = fileName || 'my_program.py'; a.click(); URL.revokeObjectURL(a.href);
+  remember(a.download); toast(`Saved as ${a.download} in your Downloads folder.`);
+}
+async function openFile() {
+  if (!window.showOpenFilePicker) return $('file').click();
+  try {
+    const [handle] = await window.showOpenFilePicker({ types: PYTHON });
+    replaceAll(await (await handle.getFile()).text());
+    fileHandle = handle; remember(handle.name);
+  } catch (error) {
+    if (error.name !== 'AbortError') toast('The file could not be opened: ' + error.message, true);
+  }
+}
+$('file').onchange = async () => {
+  const f = $('file').files[0];
+  if (!f) return;
+  replaceAll(await f.text()); fileHandle = null; remember(f.name); $('file').value = '';
+};
+$('openfile').onclick = openFile;
+$('savefile').onclick = () => save(false);
+$('saveas').onclick = () => save(true);
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); showTab('program'); save(e.shiftKey); }
+});
+
+// ---------------------------------------------------------------- the lists above the editor
 const COMMANDS = {
   'Start and end': [
     ['connect to the robot', 'robot = NiryoRobot("127.0.0.1")\nrobot.calibrate_auto()\nrobot.update_tool()'],
@@ -563,7 +1187,7 @@ const snippets = [];
 $('commands').innerHTML = '<option value="">Insert a command…</option>' + Object.entries(COMMANDS).map(([group, list]) =>
   `<optgroup label="${group}">` + list.map(([label, text]) => `<option value="${snippets.push(text) - 1}">${label}</option>`).join('')
   + '</optgroup>').join('');
-$('commands').onchange = () => { if ($('commands').value !== '') addLine(snippets[+$('commands').value]); $('commands').value = ''; };
+$('commands').onchange = () => { if ($('commands').value !== '') addLine(snippets[+$('commands').value]); $('commands').value = ''; help(); };
 $('insertpose').onchange = () => {
   const v = $('insertpose').value;
   if (v === '@pose') addLine(`robot.move(${$('poseline').textContent})`);
@@ -571,26 +1195,23 @@ $('insertpose').onchange = () => {
   else if (v) addLine(`robot.move(robot.get_pose_saved("${v}"))`);
   $('insertpose').value = '';
 };
-$('undo').onclick = () => { code.focus(); document.execCommand('undo'); localStorage.setItem('ned2.program', code.value); };
-$('redo').onclick = () => { code.focus(); document.execCommand('redo'); localStorage.setItem('ned2.program', code.value); };
-$('run').onclick = () => { $('out').textContent = 'Starting…\n'; send('run', { code: code.value }); };
+$('undo').onclick = () => { code.focus(); document.execCommand('undo'); changed(); };
+$('redo').onclick = () => { code.focus(); document.execCommand('redo'); changed(); };
+$('run').onclick = () => {
+  if (!state || Date.now() - lastState > 1500) return toast('Not connected to the simulator. Is the simulation running (not paused) in Webots?', true);
+  errorLine = 0; $('goerr').style.display = 'none'; paint();
+  $('out').textContent = 'Starting…\n'; send('run', { code: code.value });
+};
 $('stop').onclick = () => send('stop');
 $('example').onclick = () => {
   replaceAll(EXAMPLE);
   toast('The example is back. Undo brings your program back.');
 };
-$('openfile').onclick = () => $('file').click();
-$('file').onchange = async () => {
-  const f = $('file').files[0];
-  if (!f) return;
-  replaceAll(await f.text()); $('file').value = '';
-};
-$('savefile').onclick = () => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([code.value], { type: 'text/x-python' }));
-  a.download = 'my_program.py'; a.click(); URL.revokeObjectURL(a.href);
-};
 
+showTab(localStorage.getItem('ned2.tab') || 'robot');
+measure(); paint(); showFile(); help();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { measure(); paint(); });
+window.addEventListener('resize', scrolled);
 connect();
 </script>
 </body>

@@ -142,6 +142,47 @@ class Ned2(Supervisor):
             if t >= duration and (behind < 0.001 or t > duration + 0.5):
                 return
 
+    def drive(self, joints_at, rate, held):
+        """Move steadily for as long as `held()` says so: the panel's buttons while they are pressed.
+
+        `joints_at(s)` gives the joint angles after s metres (or radians) of the way, or None where the arm
+        cannot go. `rate` is the speed along the way. Returns why it stopped early, or None.
+        """
+        if self.collision:
+            raise RobotError("The arm has hit something. Clear the collision first.")
+        if self.mirror.on:
+            raise RobotError(f"The simulator is following the real robot at {self.mirror.ip}, so it takes no moves. "
+                             "Stop following in the control panel first.")
+        dt = self.dt / 1000
+        fastest = arm.MAX_SPEED * 0.5 * dt          # per step, as in a programmed move at 100 %
+        gain = rate * dt / 0.2                      # reaches full speed in 0.2 s, brakes in 0.1 s
+        s = speed = stuck = 0.0
+        while True:
+            speed = min(rate, speed + gain) if held() else speed - 2 * gain
+            if speed <= 0:
+                return None
+            step = speed * dt
+            joints = joints_at(s + step)
+            if joints is not None:
+                over = (np.abs(joints - self.goal) / fastest).max()
+                if over > 1:                        # near a singularity the joints would have to race: go slower
+                    step /= over
+                    joints = joints_at(s + step) if over < 20 else None
+            if joints is None:
+                return "The arm cannot go further this way: end of its reach or a joint at its limit."
+            s += step
+            before, self.goal = self.goal, joints
+            for motor, value in zip(self.motors, self.goal):
+                motor.setPosition(float(value))
+            self.tick()
+            stuck = stuck + dt if np.abs(self.joints() - before).max() > 0.025 else 0.0
+            if stuck > 0.1:
+                self.goal = self.joints()
+                for motor, value in zip(self.motors, self.goal):
+                    motor.setPosition(float(value))
+                self.collision = True
+                raise RobotError("The arm has hit something and stopped.")
+
     def check_joints(self, joints):
         if len(joints) != 6:
             raise RobotError("Six joint angles are needed")
