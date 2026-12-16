@@ -41,7 +41,8 @@ latest release and double-click **Start simulator.bat** in it.
 
    ([`install.sh`](packaging/install.sh) can be read first. On a Mac this way avoids the block on programs that are not
    registered with Apple.)
-2. The simulator starts by itself the first time. Later, start **Ned2 simulator** with Spotlight or from the folder
+2. The simulator starts by itself the first time. A Mac may ask whether it may use the folder *Documents*: click *Allow*,
+   because your programs are kept there. Later, start **Ned2 simulator** with Spotlight or from the folder
    *Applications* in your home folder (Mac), or from the list of applications (Linux).
 
 On Linux, Webots may need libraries that the system does not have. The installer then shows the line that installs them;

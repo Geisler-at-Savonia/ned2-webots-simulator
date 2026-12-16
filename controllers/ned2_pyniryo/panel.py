@@ -70,6 +70,7 @@ def programs_folder():
         try:
             if folder.parent.is_dir():
                 folder.mkdir(exist_ok=True)
+                os.listdir(folder)          # macOS asks the user about Documents; after a no the folder can be seen but not read
                 return folder
         except OSError:
             continue
