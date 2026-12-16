@@ -136,6 +136,7 @@ jobs:
           if grep "needs some libraries" third.txt; then echo "The list in install.sh is not complete"; exit 1; fi
           Xvfb :99 -screen 0 1280x1024x24 >/dev/null 2>&1 &
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          mkdir -p ~/.config/google-chrome && touch ~/.config/google-chrome/"First Run"      # or Chrome waits for a click in its welcome window
 
       - name: Try it
         run: |
@@ -148,6 +149,18 @@ jobs:
           fi
           cp packaging/try_it.py "$here/packaging"
           "$here/python/bin/python3" "$here/packaging/try_it.py" "${start[@]}"
+
+      - name: "It failed: a picture of the screen"
+        if: failure()
+        run: |
+          mkdir -p screen
+          if [ "$(uname)" = Darwin ]; then screencapture -x screen/screen.png || true
+          else sudo apt-get install -y -q imagemagick >/dev/null; import -window root screen/screen.png || true; fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: screen-${{ matrix.name }}
+          path: screen
 
       - name: Remove it
         run: bash packaging/install.sh --remove

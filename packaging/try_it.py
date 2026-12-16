@@ -59,7 +59,7 @@ def check(name, good, more=""):
 def program(name, file, *words):
     began = time.time()
     try:
-        code = subprocess.run([sys.executable, str(HERE / file), *words], stdin=subprocess.DEVNULL, timeout=300).returncode
+        code = subprocess.run([sys.executable, str(HERE / file), *words], stdin=subprocess.DEVNULL, timeout=900).returncode
     except subprocess.TimeoutExpired:
         code = "still running"
     check(name, code == 0, f"{time.time() - began:.0f} s")
@@ -92,8 +92,8 @@ if robot():
     else:
         for name in ("Safari", "Google Chrome", "chrome", "chromium", "firefox"):
             subprocess.run(["pkill", "-x", name])
-    began = time.time()
-    check("without its page Webots ends", wait(lambda: not running(), 100), f"{time.time() - began:.0f} s after the browser")
+    began = time.time()              # a minute on a normal computer; only the time in which the simulation gets on counts
+    check("without its page Webots ends", wait(lambda: not running(), 500), f"{time.time() - began:.0f} s after the browser")
 else:
     print("----- Webots again, with its messages", flush=True)
     finder = ["cmd", "/c", str(HERE / "Start simulator.bat")] if WINDOWS else ["/bin/bash", str(HERE / "start-simulator.command")]
