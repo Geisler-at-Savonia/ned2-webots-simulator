@@ -16,6 +16,8 @@ Webots, works offline, plain words, and the same program file must run on the re
 | `controllers/ned2_pyniryo/panel.py` | the page's side in the controller |
 | `controllers/ned2_pyniryo/scene.py` | everything on the table. The texts of sheets, belts and parts are only here; `tools/make_world.py` uses them too |
 | `plugins/robot_windows/ned2_panel/ned2_panel.html` | the whole page except the 3D view: one file, no library |
+| `plugins/robot_windows/ned2_panel/view3d/` | the 3D view. `view3d.js` is ours. `model.json` and the pictures are **generated** by `tools/make_view.py`: run it after `make_proto.py` or after a change of `belt_shapes` in `scene.py`. three.js is a copy from npm, unchanged |
+| `start-simulator.command`, `windows/Start simulator.bat` | all the start logic. The other start files only call these with another world or with `--browser` / `NED2_BROWSER` |
 | `protos/Ned2.proto`, `worlds/*.wbt` | **generated** by `tools/make_proto.py` and `tools/make_world.py`. Change the numbers there and run the tool, never the generated files |
 | `controllers/ned2_pyniryo/niryo_vision/` | Niryo's image processing, unchanged. Don't edit it |
 | `worlds/.*.wbproj` | window sizes, written by Webots on every start. Don't commit them |
@@ -33,11 +35,31 @@ Webots, works offline, plain words, and the same program file must run on the re
   with another sum loads itself again, once.
 - `poll()` runs in every simulation step, also while the arm moves; `work()` runs between commands. A message that must
   act during a move (stop, release, drag) belongs into `poll()`.
+- **Several pages can be open at once**, and every message goes to all of them. So what one page chose (its frame, the 3D
+  view, the camera picture) must never be kept as one value in the controller: the pages say once a second what they
+  need, and it runs out 3 s later. Kept as one value, a forgotten tab switched the other page's picture off every second.
+- **Webots opens the page by itself** at the start when the world's `.wbproj` has `robotWindow: Ned2`. The controller
+  opens one only in the mode without a window, and only if no page has answered after 6 s.
 - The tab closes itself 3 s after Webots quits. `window.close()` reaches only the page's own tab, and browsers allow it
   only for a tab without a history. Tried in Chrome with other tabs open.
 - A world reload ends and restarts the controller; the page stays and connects again.
 - **Lessons** are the list `LESSONS`. A step names elements of the page by selector, so a button that gets another
   name or place needs a look at `LESSONS`. A step is done when the thing really happened, not when a button was clicked.
+
+## The 3D view
+
+- `view3d` messages carry the joint angles, the fingers, the parts' poses, the belts and the LED, up to 30 a second and
+  only when something changed, at least once a second. `state` (10 a second) says which sheets and belts exist.
+- Dragging: the page sends `drag` with the wished place in the base frame about 30 times a second, and `last: true` when
+  the button is let go. `chase()` follows it with limited speed and acceleration. Without a message for 0.6 s the arm
+  stops, so a closed tab stops it too. At the edge of the reach it slides along the edge, and it ends 0.25 s after it no
+  longer gets nearer.
+- The picture is drawn only when something changed. Call `draw()` after every change.
+- **`picture()` waits for a fresh camera picture (0.13 s of simulated time)**, which is right for a program and wrong for
+  the page: it held the simulation up five times a second. The page uses `picture_now()`.
+- The browser keeps `view3d.js` and `model.json` too. `view_sum` in the controller is part of their address, and it is
+  calculated **when the controller starts**: after a change reload the world.
+- The sheet's white is deliberately a light grey in the code; with full white its print and the gripper's shadow vanish.
 
 ## The robot model
 
@@ -76,10 +98,16 @@ Webots, works offline, plain words, and the same program file must run on the re
   guides say. It ran on a Windows PC without admin rights and without a firewall prompt.
 - **Mac:** started from the Finder, Webots does not find Python. The start files put their Python first on the PATH.
 - Double-clicking a robot opens no robot window in R2027a: the double-click is connected to nothing in Webots' source.
-- Webots serves every file below `plugins/robot_windows/` and nothing else of the project, so the page cannot
-  load `protos/` or `worlds/`.
+- Webots serves only files below `plugins/robot_windows/`, and only with endings it knows (`.html .js .css .json .png .jpg
+  .stl` work, `.bin` gives 404). The page cannot load `protos/` or `worlds/`.
+- **macOS slows Webots down to about 0.23 of real time** when its window has been covered or minimised for some seconds
+  (App Nap). Minimised on purpose is the same. `caffeinate` does not help and Webots has no option for it; the start file
+  sets `NSAppSleepDisabled` for Webots. The page says "slow" below 70 %. A controller that keeps the time itself in
+  `--mode=fast` is not slowed down either, but then nothing else may run in fast mode.
+- Without a window (`--batch --minimize --no-rendering`) everything still works, the robot's camera included.
 - The release zip is built by `.github/workflows/windows.yml`; a tag `v*` publishes it. The workflow runs
-  `tools/selftest.py` with software rendering. It does not test the page.
+  `tools/selftest.py` with software rendering. It also tries the start without a
+  window (the page answers, a second start does not start a second Webots), but it does not test the page itself.
 
 ## Testing
 
@@ -90,15 +118,22 @@ Webots, works offline, plain words, and the same program file must run on the re
   Only programs that wait by the wall clock need `--mode=realtime`.
 - `--batch --stdout --stderr` shows the controller's output and suppresses dialogs.
 - A second copy on another port stands in for a real robot: type `127.0.0.1:40003` in the *Real robot* tab.
+- **Delete the line `robotWindow: Ned2` from the copy's `.wbproj` files**, or every start opens a tab in the user's browser,
+  and that tab takes part in the test.
+- Quote folder names in test scripts and stop when `cd` fails: a script that went on in the wrong folder once edited the
+  worlds of the repository itself.
+- What the 3D view shows can be read from its canvas only in the same animation frame (`requestAnimationFrame`, then
+  `toDataURL`).
 - A hidden browser tab slows its timers down to one a second, then one a minute: what looks like a stuck lesson in an
   automated test may be only that.
 
 ## Not checked yet
 
-A real Ned2 (everything in *Real robot*, following, the conveyor's sizes) · the page on Windows since v0.4 · Edge, Firefox,
-Safari · students.
+A real Ned2 (everything in *Real robot*, following, the conveyor's sizes) · the page on Windows since v0.4, and there the 3D
+view and *Start in the browser.bat* · Linux · Edge, Firefox, Safari · a laptop with weak graphics · students.
 
 ## Licence
 
 The 3D models, the sheet's picture and `niryo_vision/` come from Niryo's `ned_ros` v5.9.0 (GPL-3.0), so the whole
 repository is GPL-3.0 and can't be relicensed. Don't add code with a licence that is not compatible with it.
+three.js in `view3d/` is MIT, which is compatible; keep its licence file beside it.

@@ -84,6 +84,19 @@ jobs:
           cmd /c "`"$here\Start simulator.bat`" < nul" ; Start-Sleep 20
           Write-Host "Started by the .bat file: $((Get-Process webots* -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ProcessName) -join ', ')"
           Get-Process webots* -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 3
+          # The start without Webots' window: the panel's page and the robot must both answer. The second start must not start a second Webots.
+          cmd /c "`"$here\Start in the browser.bat`" < nul"
+          $address = "http://localhost:1234/robot_windows/ned2_panel/ned2_panel.html?name=Ned2"
+          $page = $false
+          foreach ($i in 1..60) {
+            Start-Sleep 2
+            try { if ((Invoke-WebRequest $address -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200 -and (Test-NetConnection 127.0.0.1 -Port 40001 -WarningAction SilentlyContinue).TcpTestSucceeded) { $page = $true; break } } catch { }
+          }
+          cmd /c "`"$here\Start in the browser.bat`" < nul" ; Start-Sleep 5
+          Write-Host "Started in the browser: page and robot answer: $page, Webots processes after a second start: $((Get-Process webots-bin, webots*, webotsw* -ErrorAction SilentlyContinue | Select-Object -Unique Id | Measure-Object).Count)"
+          if (-not $page -and $code -eq 0) { $code = 98 }
+          Get-Process webots* -ErrorAction SilentlyContinue | Stop-Process -Force
           Write-Host "----- Webots output"; Get-Content webots.log, webots.err -ErrorAction SilentlyContinue | Select-Object -Last 60
           Get-ChildItem $here -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
           if ($code -ne 0) { throw "The test in Webots did not pass (code $code)" }
@@ -108,4 +121,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          gh release create $env:GITHUB_REF_NAME ned2-simulator-windows.zip --title "Ned2 simulator $env:GITHUB_REF_NAME" --notes "For Windows: install Webots R2027a, unzip ned2-simulator-windows.zip, double-click **Start simulator.bat** (or **Start simulator with conveyor.bat**). Python and PyNiryo are inside. Test in Webots on GitHub's Windows machine: ${{ steps.webots.outcome }}."
+          gh release create $env:GITHUB_REF_NAME ned2-simulator-windows.zip --title "Ned2 simulator $env:GITHUB_REF_NAME" --notes "For Windows: install Webots R2027a, unzip ned2-simulator-windows.zip, double-click **Start in the browser.bat** (no Webots window) or **Start simulator.bat** (or **Start simulator with conveyor.bat**). Python and PyNiryo are inside. Test in Webots on GitHub's Windows machine: ${{ steps.webots.outcome }}."

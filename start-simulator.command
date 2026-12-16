@@ -27,6 +27,12 @@ WORLD=ned2.wbt OPTIONS=()
 for word in "$@"; do
   if [ "$word" = --browser ]; then OPTIONS=(--batch --minimize --no-rendering); export NED2_BROWSER=1; else WORLD="$word"; fi
 done
+PAGE="http://localhost:1234/robot_windows/ned2_panel/ned2_panel.html?name=Ned2"
+if [ -n "$NED2_BROWSER" ] && curl --silent --fail --max-time 3 --output /dev/null "$PAGE"; then
+  echo "The simulator is already running. Its control panel opens in your browser."        # only the page had been closed
+  if [ "$(uname)" = Darwin ]; then open "$PAGE"; else xdg-open "$PAGE"; fi
+  exit 0
+fi
 nohup "$WEBOTS" "${OPTIONS[@]}" "$PWD/worlds/$WORLD" >/dev/null 2>&1 &
 if [ -n "$NED2_BROWSER" ]; then echo "The simulator is starting. The control panel opens in your browser in a few seconds."
 else echo "Webots is starting. You can close this window."; fi

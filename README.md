@@ -12,8 +12,11 @@ the IP address is changed, and the other way round.
    <https://github.com/cyberbotics/webots/releases>. No WSL is needed.
 2. Download `ned2-simulator-windows.zip` from this repository's *Releases* page and unzip it.
    Python and PyNiryo are inside; nothing else has to be installed.
-3. Double-click **Start simulator.bat**, or **Start simulator with conveyor.bat** for the scene
-   with the conveyor belt.
+3. Double-click **Start in the browser.bat**. Webots runs without its window, and the control panel
+   with its 3D view opens in your web browser. Conveyors can be added there, in the tab *Table*.
+
+   With Webots' own window: **Start simulator.bat**, or **Start simulator with conveyor.bat** for the
+   scene with the conveyor belt.
 
 `Python for my programs.bat` opens a command window in which `python` is the Python from the
 zip, for running your own files: `python examples\first_program.py`.
@@ -22,15 +25,24 @@ zip, for running your own files: `python examples\first_program.py`.
 
 1. Install Webots R2027a from the same page. On a Mac the app is not signed by a registered
    developer: the first time, right-click the app and choose *Open*.
-2. Download this repository and double-click **start-simulator.command** (Linux:
-   `bash start-simulator.command`). The first start installs PyNiryo into the folder `.venv`.
-   `start-simulator-conveyor.command` opens the scene with the conveyor belt.
+2. Download this repository and double-click **start-in-browser.command** (Linux:
+   `bash start-in-browser.command`): the control panel with its 3D view opens in your web browser,
+   Webots runs without its window. The first start installs PyNiryo into the folder `.venv`.
+   With Webots' own window: `start-simulator.command`, or `start-simulator-conveyor.command` for the
+   scene with the conveyor belt.
+
+On a Mac the start files also change one setting of Webots, and only of Webots (`NSAppSleepDisabled`).
+Without it macOS slows the simulation down to a quarter of its speed when another window, for example
+the browser, covers Webots. `defaults delete com.cyberbotics.webots NSAppSleepDisabled` takes it back.
 
 **By hand**, with your own Python: `pip install pyniryo`, then open `worlds/ned2.wbt` in Webots.
 If the console says that Python was not found or that PyNiryo is missing, enter the full path of
 that Python in Webots' preferences under *General → Python command* and reload the world.
 
-The first start of Webots asks for a colour theme; you can untick the box that sends usage data.
+**Closing it:** *Close the simulator* at the top of the panel ends Webots when it runs without a window.
+If only the browser tab was closed, the simulator goes on running; the same start file opens the panel again.
+
+The first start of Webots with its window asks for a colour theme; you can untick the box that sends usage data.
 When the console at the bottom shows `The simulated Ned2 is ready.`, the robot waits for programs.
 
 **Check the installation:** `python tools/selftest.py` moves the arm, picks a part with the
@@ -54,8 +66,9 @@ forgotten.
 
 ## The control panel
 
-Click into the 3D view and press **P**, or right-click the robot (in the 3D view or in the list on
-the left) and choose *Show Robot Window*. The panel opens in your web browser. Its address is
+The panel opens in your web browser when the simulator starts. If it was closed: click into Webots' 3D
+view and press **P**, or right-click the robot (there or in the list on the left) and choose *Show Robot
+Window*. Its address is
 <http://localhost:1234/robot_windows/ned2_panel/ned2_panel.html?name=Ned2>.
 
 When Webots is closed, the panel's tab closes too, about three seconds later. A web page can only close
@@ -69,10 +82,32 @@ It has four tabs:
 
 | Tab | What it does |
 |---|---|
-| **Robot** | *Move by hand*: − and + buttons move the tool along x, y, z or turn it, and move single joints. A click is one step (1 mm to 5 cm, 1° to 15°); a held button keeps the arm moving until it is let go, faster with a larger step chosen. Home position, *Gripper straight down*, gripper, speed. *Position of the tool*: x, y, z, roll, pitch, yaw, live, seen from the robot base or from any workspace or frame, and as a ready `PoseObject(...)` or `JointsPosition(...)` line. A position can be saved on the robot under a name; a saved position has *Go there* and *Into the program*. *Record a program by moving the robot*: move the robot, add a step (move here, pick here, place here, gripper, wait), and *Make a program from these steps* writes the program into the editor. |
+| **Robot** | *The robot in 3D*: the robot and its table, live. The gripper is moved by dragging it with the mouse, see below. *Move by hand*: − and + buttons move the tool along x, y, z or turn it, and move single joints. A click is one step (1 mm to 5 cm, 1° to 15°); a held button keeps the arm moving until it is let go, faster with a larger step chosen. Home position, *Gripper straight down*, gripper, speed. *Position of the tool*: x, y, z, roll, pitch, yaw, live, seen from the robot base or from any workspace or frame, and as a ready `PoseObject(...)` or `JointsPosition(...)` line. A position can be saved on the robot under a name; a saved position has *Go there* and *Into the program*. *Record a program by moving the robot*: move the robot, add a step (move here, pick here, place here, gripper, wait), and *Make a program from these steps* writes the program into the editor. |
 | **Table** | The table seen from above. Sheets, conveyors and parts are dragged onto it and moved with the mouse. See below. |
-| **Program** | The editor, the program's output and a help box. See below. |
+| **Program** | The editor, the program's output, the 3D view and a help box. See below. |
 | **Real robot** | Teaches the same workspaces on a Ned2 and runs the same program there. See *From the simulator to the real robot*. |
+
+### The robot in 3D
+
+The picture is in the tabs *Robot* and *Program*. It shows the arm, the parts, sheets and conveyors where they
+are in the simulation, about 30 times a second.
+
+| With the mouse | What happens |
+|---|---|
+| drag the yellow ball or the gripper | the arm follows at the same height |
+| drag an arrow (x, y, z) | the arm moves along this direction only |
+| drag the violet ring | the gripper turns |
+| drag empty space | look from another side (right button or Shift: shift the picture) |
+| click the picture, then turn the wheel | nearer and further |
+
+- A line from the gripper down to the table shows the place below it, and the height in millimetres.
+- The arrows follow the frame chosen under *Position of the tool*: with `W1` chosen they point along the sheet.
+- Beyond the arm's reach the ball turns red, and the arm goes as near as it can. The gripper is not moved into
+  the table. It can still hit a belt or a part: then the arm stops, and *Clear the collision* is needed, as on the robot.
+- The arm goes to the place where the mouse button was let go. While a program runs, the picture only shows.
+- *Camera picture* shows what the camera on the wrist sees. A dashed outline on the table is a workspace that the
+  robot believes to be somewhere else than the sheet.
+- The view needs WebGL, which every current browser has. *Hide the 3D view* switches it off, separately for the two tabs.
 
 ### Lessons
 
@@ -83,7 +118,7 @@ table and program; *Put my table and program back* returns to what was there bef
 
 | Lesson | What is learned |
 |---|---|
-| 1 · First steps | move the arm, read a position, run a program and change it |
+| 1 · First steps | move the arm with the buttons and in the picture, read a position, run a program and change it |
 | 2 · Teach a workspace | touch the four markers of a sheet in the right order |
 | 3 · Pick with the camera | write the two lines of a camera pick, bump the sheet, see the picks miss, teach again |
 | 4 · Pick from the conveyor | clip the markers on, use the IR sensor, sort three parts by colour |
@@ -298,9 +333,8 @@ By default the simulator only answers programs on the same computer. With `"--ev
 `controllerArgs` it accepts other computers as well. **PyNiryo has no password**: do this only on a
 network you trust.
 
-Webots can run without a window (`webots --batch --no-rendering --minimize world.wbt`) and
-can show its 3D view in a browser (`--stream`). Two robots side by side on one computer were
-tried; the browser view and a server were not.
+Webots can run without a window (`webots --batch --no-rendering --minimize world.wbt`, as the browser start
+files do). Two robots side by side on one computer were tried; a server was not.
 
 ## Files
 
@@ -319,10 +353,12 @@ tried; the browser view and a server were not.
 | `controllers/ned2_pyniryo/mirror.py` | reads a real robot's joint angles, to follow it |
 | `controllers/ned2_pyniryo/real_link.py`, `real_robot.py` | the tab *Real robot*: each task runs in a short program of its own that connects, does one thing and lets go |
 | `plugins/robot_windows/ned2_panel/ned2_panel.html` | the control panel's web page |
+| `plugins/robot_windows/ned2_panel/view3d/` | the 3D view: `view3d.js`, the robot model for it (`model.json`), the pictures on the table, and the library three.js |
 | `tools/selftest.py` | checks an installation |
 | `tools/make_proto.py`, `tools/make_world.py` | write the robot model and the scene; change numbers there, not in the generated files |
+| `tools/make_view.py` | writes the files of the 3D view from the same numbers and 3D models |
 | `tools/make_clip_markers.py` | draws the pictures on the marker clips |
-| `windows/`, `start-simulator.command`, `.github/workflows/windows.yml` | start files, and the build of the Windows download |
+| `windows/`, `start-*.command`, `.github/workflows/windows.yml` | start files, and the build of the Windows download |
 | `controllers/ned2_pyniryo/niryo_vision/` | Niryo's image processing, unchanged |
 | `examples/` | six short programs: fixed positions, sorting with the camera, from sheet to sheet, parts from a conveyor, the same with the camera, from conveyor to conveyor |
 | `examples/layouts/` | the tables for them |
@@ -340,6 +376,10 @@ copyright Niryo:
 - `worlds/textures/workspace_1.jpg`: the vision sheet, cropped to its square and resized
 - `controllers/ned2_pyniryo/niryo_vision/*.py`: the image processing, unchanged except for
   the added `__init__.py`
+
+`plugins/robot_windows/ned2_panel/view3d/model.json` holds the same 3D models in another format. The two files
+`three.module.min.js` and `three.core.min.js` beside it are three.js 0.181.2 (<https://threejs.org>), under the MIT
+licence in `three-LICENSE.txt`.
 
 Everything else was written for this project (2026), using the lengths, limits and command
 names from `ned_ros` and PyNiryo. Because of the copied parts, the whole repository is under

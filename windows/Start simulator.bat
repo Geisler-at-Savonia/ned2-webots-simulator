@@ -23,5 +23,13 @@ set "WORLD=%~1"
 if not defined WORLD set "WORLD=ned2.wbt"
 rem "Start in the browser.bat" sets NED2_BROWSER: Webots runs without its window and the control panel opens by itself.
 set "OPTIONS="
-if defined NED2_BROWSER set "OPTIONS=--batch --minimize --no-rendering"
+set "PAGE=http://localhost:1234/robot_windows/ned2_panel/ned2_panel.html?name=Ned2"
+if defined NED2_BROWSER (
+  set "OPTIONS=--batch --minimize --no-rendering"
+  rem Only the page had been closed and the simulator still runs: open the page again.
+  curl.exe --silent --fail --max-time 3 --output nul "%PAGE%" && (
+    start "" "%PAGE%"
+    exit /b 0
+  )
+)
 start "" "%WEBOTS%" %OPTIONS% "%HERE%worlds\%WORLD%"
