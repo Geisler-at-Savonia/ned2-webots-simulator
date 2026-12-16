@@ -99,12 +99,12 @@ jobs:
           Write-Host "Start file: page and robot answer: $page, Webots programs: $(Webots)"
           & "$here\python\python.exe" "$here\examples\first_program.py"; Write-Host "first_program.py: exit code $LASTEXITCODE"
           if ($LASTEXITCODE -ne 0 -and $code -eq 0) { $code = 97 }
+          # Has a browser on this machine opened the page, got the key and connected?
+          & "$here\python\python.exe" "$here\tools\check_panel.py" 90
+          if ($LASTEXITCODE -ne 0 -and $code -eq 0) { $code = 96 }
           cmd /c "`"$here\Start simulator.bat`" < nul" ; Start-Sleep 5
           Write-Host "After a second start: Webots programs: $(Webots)"
           if ((-not $page -or (Webots) -ne 1) -and $code -eq 0) { $code = 98 }
-          # The page must have been opened with its key. The key itself is not printed.
-          $keyed = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '#key=[0-9a-f]{32}' }).Count
-          Write-Host "Programs started with the page's key: $keyed"
           Write-Host "Browsers: $((Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ProcessName -Unique) -join ', ')"
           Get-Process webots* -ErrorAction SilentlyContinue | Stop-Process -Force
           Write-Host "----- Webots output"; Get-Content webots.log, webots.err -ErrorAction SilentlyContinue | Select-Object -Last 60

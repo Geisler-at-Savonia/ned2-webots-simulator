@@ -144,6 +144,8 @@ Webots, works offline, plain words, and the same program file must run on the re
 - A test that speaks to the page's port needs the key from `~/.ned2-simulator-key`. To open the page in a steered Chrome
   (`--headless=new --remote-debugging-port`), write the `#` of `#key=` as `%23` in `/json/new?…`. With a file named in
   `BROWSER` that only logs its arguments, no tab opens on the user's screen.
+- `python tools/check_panel.py` says whether a page with the key is connected. The Windows build uses it to see that the
+  browser there opened the page and got its key.
 - `python tools/check_page.py` finds syntax errors in the page's script. One double name leaves the whole page dead.
 - **Run several copies side by side with `--mode=fast`**: 20 camera picks took 19 s, a queue at real speed over 15 min.
   Programs that wait by the wall clock or stop a belt need `--mode=realtime`: in fast mode the belt runs on while the stop
