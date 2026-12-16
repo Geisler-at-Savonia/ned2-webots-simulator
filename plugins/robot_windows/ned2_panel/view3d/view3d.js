@@ -120,7 +120,7 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
     paper.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
     paper.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
     paper.setIndex([0, 1, 2, 0, 2, 3]);
-    const m = new Mesh(paper, stuff('#ffffff', 0.95, 0, { map: pictures.sheet }));
+    const m = new Mesh(paper, stuff('#d2d2d2', 0.95, 0, { map: pictures.sheet }));
     m.receiveShadow = true; m.position.z = (t.height || 0) + 0.0006;
     g.add(m);
     if (t.height) g.add(block([0.21, 0.21, t.height], [0, 0, t.height / 2], black));
