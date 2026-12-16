@@ -1,5 +1,6 @@
 #!/bin/bash
 # Mac and Linux: starts Webots with the simulated Ned2. Double-click it on a Mac; on Linux: bash start-simulator.command
+# Words after it: another world (ned2_conveyor.wbt), --browser (no Webots window, the control panel opens in the browser).
 # The first start makes a Python environment with PyNiryo in the folder .venv (needs the internet once).
 cd "$(dirname "$0")" || exit 1
 if [ ! -x .venv/bin/python3 ]; then
@@ -20,5 +21,12 @@ if [ -z "$WEBOTS" ] || [ ! -x "$WEBOTS" ]; then
   read -r -p "Press Enter to close."
   exit 1
 fi
-nohup "$WEBOTS" "$PWD/worlds/${1:-ned2.wbt}" >/dev/null 2>&1 &
-echo "Webots is starting. You can close this window."
+# macOS slows a program down to a fifth when its window is covered, for example by the browser. This switches that off, for Webots only.
+[ "$(uname)" = Darwin ] && defaults write com.cyberbotics.webots NSAppSleepDisabled -bool YES
+WORLD=ned2.wbt OPTIONS=()
+for word in "$@"; do
+  if [ "$word" = --browser ]; then OPTIONS=(--batch --minimize --no-rendering); export NED2_BROWSER=1; else WORLD="$word"; fi
+done
+nohup "$WEBOTS" "${OPTIONS[@]}" "$PWD/worlds/$WORLD" >/dev/null 2>&1 &
+if [ -n "$NED2_BROWSER" ]; then echo "The simulator is starting. The control panel opens in your browser in a few seconds."
+else echo "Webots is starting. You can close this window."; fi

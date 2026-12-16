@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import traceback
+import webbrowser
 from pathlib import Path
 
 import numpy as np
@@ -69,6 +70,8 @@ class Panel:
         self.drag_at, self.drag_start, self.blocked = 0.0, None, False
         self.watched, self.seen, self.seen_at, self.seen_sent = 0.0, None, 0.0, 0.0     # the 3D view: when it last said so, what it was sent
         self.camera_at = 0.0
+        self.browser = bool(os.environ.get("NED2_BROWSER"))         # started without Webots' window: the page opens by itself
+        self.started, self.opened = time.time(), False
         self.frame = ""                     # the frame the page wants the pose in
         self.working = False
         self.program = None
@@ -80,7 +83,8 @@ class Panel:
         self.examples = Path(__file__).resolve().parents[2] / "examples"
         self.touch = None                   # teaching a workspace by touching its markers: {"kind", "n", "name", "points"}
         self.real, self.on_real, self.follows = RealLink(self), False, False
-        self.page, self.view_sum, self.camera_on = page_sum(), page_sum("view3d/view3d.js", "view3d/model.json"), False
+        self.page, self.view_sum = page_sum(), page_sum("view3d/view3d.js", "view3d/model.json")
+        self.filmed = 0.0                       # when a page last asked for the camera picture
 
     # ------------------------------------------------------------------ talking to the page
     def send(self, kind, **values):
@@ -101,10 +105,16 @@ class Panel:
             what = message.get("do")
             if what == "hello":
                 self.frame = message.get("frame", "")
-                self.watched = time.time() if message.get("view") else 0.0
-                self.camera_on = bool(message.get("camera"))
+                # Several pages can be open. One that shows no 3D view must not switch it off for the others, so these only run out.
+                if message.get("view"):
+                    self.watched = time.time()
+                if message.get("camera"):
+                    self.filmed = time.time()
             elif what == "stop":
                 self.stop_program()
+            elif what == "quit":            # only offered when Webots was started without its window
+                self.stop_program(quiet=True)
+                self.robot.simulationQuit(0)
             elif what == "try":             # something is being dragged in the plan of the table: may it lie there?
                 self.try_place(message)
             elif what in ("step", "continue", "pause"):     # for a running program: see run_program.py
@@ -140,15 +150,19 @@ class Panel:
             else:
                 self.send("output", text=news)
         now = time.time()
+        if self.browser and not self.opened and now - self.started > 6:
+            self.opened = True              # Webots opens the page by itself, unless somebody closed it there; an old page has answered by now
+            if not self.heard:
+                webbrowser.open(address(self.robot.getName()))
         if now - self.watched < 3:
             if now - self.seen_at > 0.03:
                 self.seen_at, news = now, self.view()
                 if news != self.seen or now - self.seen_sent > 1:
                     self.seen, self.seen_sent = news, now
                     self.send("view3d", **news)
-            if self.camera_on and now - self.camera_at > 0.2:
+            if now - self.filmed < 3 and now - self.camera_at > 0.13:
                 self.camera_at = now
-                self.send("camera", picture=base64.b64encode(self.robot.cmd_get_image_compressed()[1]).decode())
+                self.send("camera", picture=base64.b64encode(self.robot.jpeg(self.robot.picture_now(), 80)).decode())
         if now - self.sent > 0.5 and now - self.heard >= 3:
             self.sent = now
             self.send("ready")              # sign of life: an open page answers this with "hello"
@@ -192,6 +206,7 @@ class Panel:
         return {
             "page": self.page,
             "time": round(robot.getTime(), 2),
+            "browser": self.browser,
             "view": self.view_sum,
             "touch": self.touch and self.touch_state(),
             "real": self.real.state(),
@@ -296,7 +311,7 @@ class Panel:
         def wanted():
             nonlocal shown
             m, silent = self.drag, time.time() - self.drag_at
-            if silent > (4.0 if m.get("last") else 0.6):            # the page is gone, or the arm does not get there
+            if silent > (8.0 if m.get("last") else 0.6):            # the page is gone, or the arm does not get there
                 return None
             if m.get("id") != shown:                                # taken hold of (again): turns count from here
                 shown, self.drag_start = m.get("id"), arm.forward(robot.goal, robot.tcp)

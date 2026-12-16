@@ -206,7 +206,8 @@ class Ned2(Supervisor):
         fastest = arm.MAX_SPEED * 0.5 * dt          # per step, as in a programmed move at 100 %
         here = arm.forward(self.goal, self.tcp)
         speed, spin = np.zeros(3), np.zeros(3)      # m/s and rad/s
-        stuck = waiting = 0.0
+        stuck = waiting = idle = 0.0
+        nearest = 9.0                               # after the mouse was let go: the shortest way that was left
 
         def limited(now, want, most, gain):
             want = want * min(1.0, most / max(np.linalg.norm(want), 1e-9))
@@ -233,13 +234,20 @@ class Ned2(Supervisor):
 
         while True:
             target, last = wanted() or (None, True)
-            if target is None:
-                way, turn = np.zeros(3), np.zeros(3)
-            else:
+            way = turn = np.zeros(3)
+            if target is not None:
                 way, turn = target[:3, 3] - here[:3, 3], arm._turn(target[:3, :3] @ here[:3, :3].T)
+            left = np.linalg.norm(way) + 0.1 * np.linalg.norm(turn)
+            if not last:
+                nearest, idle = 9.0, 0.0
+            elif left < nearest - 0.001:
+                nearest, idle = left, 0.0
+            else:
+                idle += dt
+            if idle > 0.25:                         # there, or as near as the arm gets
+                way = turn = np.zeros(3)
             speed, spin = limited(speed, 5 * way, 0.25, 1.5), limited(spin, 5 * turn, 1.2, 8.0)
-            slow = np.linalg.norm(speed) < 0.002 and np.linalg.norm(spin) < 0.01
-            if last and slow and (target is None or waiting > 0.2 or np.linalg.norm(way) < 5e-4 and np.linalg.norm(turn) < 3e-3):
+            if last and (target is None or idle > 0.25) and np.linalg.norm(speed) < 0.002 and np.linalg.norm(spin) < 0.01:
                 return
             out = np.array([here[0, 3], here[1, 3], 0.0]) / max(np.hypot(here[0, 3], here[1, 3]), 1e-6)
             flat = speed * (1, 1, 0)
@@ -479,6 +487,9 @@ class Ned2(Supervisor):
     # ------------------------------------------------------------------ camera
     def picture(self):
         self.wait(2.1 * self.camera_period / 1000)          # a fresh picture, not one from before the stop
+        return self.picture_now()
+
+    def picture_now(self):
         data = np.frombuffer(self.camera.getImage(), np.uint8)
         image = data.reshape(self.camera.getHeight(), self.camera.getWidth(), 4)[:, :, :3].copy()
         return post_process(image, *self.picture_settings)
@@ -984,7 +995,11 @@ class Ned2(Supervisor):
 
     # camera and sheet
     def cmd_get_image_compressed(self):
-        return [], cv2.imencode(".jpg", self.picture(), [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes()
+        return [], self.jpeg(self.picture())
+
+    @staticmethod
+    def jpeg(picture, quality=90):
+        return cv2.imencode(".jpg", picture, [cv2.IMWRITE_JPEG_QUALITY, quality])[1].tobytes()
 
     def cmd_set_image_brightness(self, factor):
         self.picture_settings[0] = float(factor)

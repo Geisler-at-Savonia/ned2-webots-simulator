@@ -185,8 +185,8 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
   handles.visible = false;
   const plumb = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new Vector3(), new Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75 }));
   const foot = new Mesh(new THREE.RingGeometry(0.0065, 0.0085, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }));
-  const string = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new Vector3(), new Vector3()]), new THREE.LineBasicMaterial({ color: HANDLE.ball, depthTest: false, transparent: true }));
-  string.visible = false; string.frustumCulled = plumb.frustumCulled = false;
+  const string = new Mesh(new THREE.CylinderGeometry(1, 1, 1, 8).rotateX(Math.PI / 2), overlay(HANDLE.ball, 0.8));         // from the tip to the mouse
+  string.visible = false; string.renderOrder = 10;
   for (const key of 'xyz') {                              // the axes of the chosen frame, at its origin
     const look = overlay(AXIS[key], 0.8), g = new Group(), way = { x: g => g.rotateZ(-Math.PI / 2), y: g => g, z: g => g.rotateX(Math.PI / 2) }[key];
     for (const geometry of [new THREE.CylinderGeometry(0.0012, 0.0012, 0.05, 8).translate(0, 0.025, 0), new THREE.ConeGeometry(0.004, 0.011, 16).translate(0, 0.055, 0)]) {
@@ -223,7 +223,11 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
     plumb.position.copy(tip); plumb.scale.z = Math.max(tip.z, 0.0001); foot.position.set(tip.x, tip.y, 0.0016);
     plumb.visible = foot.visible = tip.z > 0.004 && Math.abs(tip.x - 0.15) < 0.45 && Math.abs(tip.y) < 0.4;
     string.visible = !!drag && drag.to.distanceTo(tip) > 0.004;
-    if (string.visible) { const p = string.geometry.attributes.position; p.setXYZ(0, tip.x, tip.y, tip.z); p.setXYZ(1, drag.to.x, drag.to.y, drag.to.z); p.needsUpdate = true; }
+    if (string.visible) {
+      string.position.copy(tip).lerp(drag.to, 0.5); string.lookAt(drag.to);
+      string.scale.set(1.2 * scale, 1.2 * scale, tip.distanceTo(drag.to));
+      string.material.color.set(state.blocked ? HANDLE.bad : HANDLE.ball);
+    }
     scene.updateMatrixWorld();
     renderer.render(scene, eye);
     const write = (key, spot, text) => {

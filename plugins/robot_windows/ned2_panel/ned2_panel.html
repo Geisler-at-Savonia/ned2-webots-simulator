@@ -141,7 +141,7 @@
   #thing h2 { margin-bottom: 8px; } #thing h3 { margin-top: 14px; } #thing label { white-space: nowrap; color: var(--soft); } #thing input.num { width: 62px; }
   .part svg { display: block; margin: 0 auto; }
   p.amber, b.amber { color: var(--amber); } .good { color: var(--green); }
-  #lessonsbutton { margin-left: auto; } #lessonsbutton + #link { margin-left: 0; }
+  #lessonsbutton { margin-left: auto; } #lessonsbutton ~ #link { margin-left: 0; }
   #invite { display: flex; gap: 10px; align-items: center; margin: 14px auto 0; padding: 9px 12px; border-radius: 10px; background: var(--blue-soft); max-width: 1284px; width: calc(100% - 36px); }
   #invite[hidden], #ring[hidden], #coach[hidden], #lessons[hidden] { display: none; }
   #lessons { position: fixed; z-index: 30; right: 18px; top: 58px; width: min(480px, calc(100vw - 36px)); max-height: calc(100vh - 80px); overflow: auto; box-shadow: 0 12px 40px rgba(20, 26, 40, .28); background: var(--card); }
@@ -275,6 +275,7 @@
     <button role="tab" data-tab="real">Real robot</button>
   </nav>
   <button id="lessonsbutton">Lessons</button>
+  <button id="quit" hidden title="Ends Webots, which runs without a window. Save your program and your table first.">Close the simulator</button>
   <span id="link"><i></i><span>not connected</span></span>
   <span id="status"></span>
 </header>
@@ -604,9 +605,23 @@ const hello = () => send('hello', { frame, view: viewOpen(), camera: viewOpen() 
 setInterval(() => {
   const on = Date.now() - lastState < 4000;
   $('link').className = on ? 'on' : '';
-  $('link').lastElementChild.textContent = on ? 'connected'
+  $('link').title = slow ? SLOW : '';
+  $('link').lastElementChild.textContent = on ? (slow ? `connected, but slow (${slow} %)` : 'connected')
     : 'not connected. Is the simulation running (not paused) in Webots?';
 }, 500);
+
+// How fast the simulation runs: simulated seconds against real ones over the last 6 s. Below 70 % the page says so.
+const SLOW = 'The simulation runs slower than real time, so the arm is slow too. On a Mac this happens when another window covers Webots; '
+  + 'starting it with start-simulator.command prevents that. Otherwise the computer is busy: close other programs.';
+let clock = [], slow = 0;
+function tempo(time) {
+  const now = Date.now();
+  if (clock.length && time < clock[clock.length - 1][1]) clock = [];
+  clock.push([now, time]);
+  while (now - clock[0][0] > 6000) clock.shift();
+  const passed = (now - clock[0][0]) / 1000, rate = (time - clock[0][1]) / passed;
+  slow = passed > 5 && rate < 0.7 ? Math.round(rate * 100) : 0;
+}
 
 // Webots lets browsers keep this page for an hour, so after an update the tab may show the old one. The controller
 // says which page belongs to it (a short sum over the file); a page that is another one loads itself again, once.
@@ -629,7 +644,9 @@ function receive(m) {
   else if (m.kind === 'camera') $('v3camera').src = 'data:image/jpeg;base64,' + m.picture;
   else if (m.kind === 'state') {
     const fresh = Date.now() - lastState > 4000;        // the first news, or the first after Webots was away
-    state = m; lastState = Date.now(); show();
+    if (fresh) clock = [];
+    state = m; lastState = Date.now(); tempo(m.time); show();
+    $('quit').hidden = !m.browser;
     if (fresh) {
       send('files');
       for (const [key, value] of checked) if (value === null) checked.delete(key);
@@ -838,6 +855,7 @@ $('open').onclick = () => send('gripper', { open: true });
 $('close').onclick = () => send('gripper', { open: false });
 $('speed').onchange = () => send('speed', { percent: +$('speed').value });
 $('clear').onclick = () => send('clear_collision');
+$('quit').onclick = () => { if (confirm('Close the simulator? Your program is kept in this page. A table you want to keep has to be saved as a layout first.')) send('quit'); };
 $('savepose').onclick = () => send('save_pose', { name: $('posename').value });
 $('mirrorip').value = localStorage.getItem('ned2.mirrorip') || '';
 $('mirrorstart').onclick = () => { localStorage.setItem('ned2.mirrorip', $('mirrorip').value); send('mirror', { on: true, ip: $('mirrorip').value }); };

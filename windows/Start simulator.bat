@@ -21,4 +21,7 @@ if not defined WEBOTS (
 )
 set "WORLD=%~1"
 if not defined WORLD set "WORLD=ned2.wbt"
-start "" "%WEBOTS%" "%HERE%worlds\%WORLD%"
+rem "Start in the browser.bat" sets NED2_BROWSER: Webots runs without its window and the control panel opens by itself.
+set "OPTIONS="
+if defined NED2_BROWSER set "OPTIONS=--batch --minimize --no-rendering"
+start "" "%WEBOTS%" %OPTIONS% "%HERE%worlds\%WORLD%"
