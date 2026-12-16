@@ -121,7 +121,8 @@ Webots, works offline, plain words, and the same program file must run on the re
   "already in use". In the copy's world: `Ned2 { controllerArgs [ "--port" "40002" ] }`, Webots with `--port=1240`; in a
   test program `pyniryo.api.tcp_client.TCP_PORT = 40002` before connecting. `NED2_PROGRAMS` names another programs folder.
 - **Run several copies side by side with `--mode=fast`**: 20 camera picks took 19 s, a queue at real speed over 15 min.
-  Only programs that wait by the wall clock need `--mode=realtime`.
+  Programs that wait by the wall clock or stop a belt need `--mode=realtime`: in fast mode the belt runs on while the stop
+  command is on its way, and parts fall off its end (3 of 23 camera picks from the belt, 0 of 18 at normal speed).
 - `--batch --stdout --stderr` shows the controller's output and suppresses dialogs.
 - A second copy on another port stands in for a real robot: type `127.0.0.1:40003` in the *Real robot* tab.
 - **Delete the line `robotWindow: Ned2` from the copy's `.wbproj` files**, or every start opens a tab in the user's browser,
