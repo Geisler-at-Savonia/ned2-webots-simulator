@@ -1,18 +1,23 @@
 """Checks a running simulator: connect, move, pick a part with the camera. Prints OK or what failed.
 
-Start Webots with worlds/ned2.wbt first, then:  python tools/selftest.py
+Start the simulator first, then:  python tools/selftest.py
+For a simulator on another port:  python tools/selftest.py 40002
 """
 import json
 import socket
 import struct
 import sys
 
+import pyniryo.api.tcp_client as tcp_client
 from pyniryo import NiryoRobot, ObjectColor, ObjectShape, PoseObject
+
+if len(sys.argv) > 1:
+    tcp_client.TCP_PORT = int(sys.argv[1])
 
 
 def sim(command, *values):
     """A command that only the simulator knows (PyNiryo has no function for it)."""
-    with socket.create_connection(("127.0.0.1", 40001)) as s:
+    with socket.create_connection(("127.0.0.1", tcp_client.TCP_PORT)) as s:
         text = json.dumps({"command": command, "param_list": list(values)}).encode()
         s.sendall(struct.pack("@H", len(text)) + text)
         size = struct.unpack("@H", s.recv(2))[0]

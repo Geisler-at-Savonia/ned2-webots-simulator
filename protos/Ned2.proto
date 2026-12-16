@@ -4,7 +4,7 @@
 # Niryo Ned2 with Gripper 1 and camera (vision set).
 # Lengths, joint limits, weights and the 3D models come from Niryo's ned_ros v5.9.0
 # (https://github.com/NiryoRobotics/ned_ros, GPL-3.0). The collision shapes are simplified boxes and cylinders.
-# The camera sits where it is on a side-view photo of our Ned2 (42 mm from the gripper axis, tilted 13 degrees);
+# The camera sits where it is on a side-view photo of a Ned2 (42 mm from the gripper axis, tilted 13 degrees);
 # Niryo's file has it 29 mm away, where the gripper would hide part of the sheet.
 PROTO Ned2 [
   field SFVec3f    translation 0 0 0

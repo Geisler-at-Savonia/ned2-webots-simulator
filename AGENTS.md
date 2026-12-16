@@ -17,7 +17,9 @@ Webots, works offline, plain words, and the same program file must run on the re
 | `controllers/ned2_pyniryo/scene.py` | everything on the table. The texts of sheets, belts and parts are only here; `tools/make_world.py` uses them too |
 | `plugins/robot_windows/ned2_panel/ned2_panel.html` | the whole page except the 3D view: one file, no library |
 | `plugins/robot_windows/ned2_panel/view3d/` | the 3D view. `view3d.js` is ours. `model.json` and the pictures are **generated** by `tools/make_view.py`: run it after `make_proto.py` or after a change of `belt_shapes` in `scene.py`. three.js is a copy from npm, unchanged |
-| `start-simulator.command`, `windows/Start simulator.bat` | all the start logic. The other start files only call these with another world or with `--browser` / `NED2_BROWSER` |
+| `start-simulator.command`, `windows/Start simulator.bat` | the only start file of each system. Both set `NED2_BROWSER`, which tells the controller that Webots runs without its window; `--window` leaves it out |
+| `examples/first_program.py` | the same lines as `EXAMPLE` in the page, which is what a new user finds in the editor. Keep both very short |
+| `docs/` | the pictures in the README, taken from the page at 1360 × 800 |
 | `protos/Ned2.proto`, `worlds/*.wbt` | **generated** by `tools/make_proto.py` and `tools/make_world.py`. Change the numbers there and run the tool, never the generated files |
 | `controllers/ned2_pyniryo/niryo_vision/` | Niryo's image processing, unchanged. Don't edit it |
 | `worlds/.*.wbproj` | window sizes, written by Webots on every start. Don't commit them |
@@ -38,8 +40,23 @@ Webots, works offline, plain words, and the same program file must run on the re
 - **Several pages can be open at once**, and every message goes to all of them. So what one page chose (its frame, the 3D
   view, the camera picture) must never be kept as one value in the controller: the pages say once a second what they
   need, and it runs out 3 s later. Kept as one value, a forgotten tab switched the other page's picture off every second.
+- **Every order from the page carries a key** (`panel_key()`, `refuse()`). Webots' port listens on all network interfaces,
+  sends `Access-Control-Allow-Origin: *` and does not look where a message comes from. Before the key, any web page open in
+  the browser and anybody in the same Wi-Fi could run Python on the computer (tried, 2026-12-16). The simulator opens the
+  page with `#key=…`, the page moves it to `localStorage` and out of the address. A page without a key asks, the simulator
+  opens one that has it, and the first tab closes. Webots' own opening of the page ends that way once per browser.
+  - **Never print the key or the address with it, and never send it to a page.** What the controller prints and sends goes to
+    everybody connected to the port. Never put it below `plugins/robot_windows/` either.
+  - Everything sent to the page can be read in the network: the robot's state, a program's output, an opened file.
+  - Text from outside must not end the controller: `poll()` drops what is not a JSON object with the key.
 - **Webots opens the page by itself** at the start when the world's `.wbproj` has `robotWindow: Ned2`. The controller
   opens one only in the mode without a window, and only if no page has answered after 6 s.
+- **Without a window, Webots ends with its last page** (`poll()` in `panel.py`). A closing page says `bye`; if no page says hello
+  within 8 s, Webots is ended. A page that only loads again is back by then. A browser that is quit as a whole loses the
+  `bye` about every second time, so a minute without any hello ends Webots too. Except when the page said `asleep`: the
+  browser freezes tabs that nobody looks at, and they come back. Only time in which the controller runs is counted, so a
+  sleeping computer ends nothing. Before the first hello nothing is ended, so tests without a page are safe.
+- When Webots ends this way, a table with other sheets, belts or parts than at the start is kept as the layout `Last table`.
 - The tab closes itself 3 s after Webots quits. `window.close()` reaches only the page's own tab, and browsers allow it
   only for a tab without a history. Tried in Chrome with other tabs open.
 - A world reload ends and restarts the controller; the page stays and connects again.
@@ -110,16 +127,24 @@ Webots, works offline, plain words, and the same program file must run on the re
   (App Nap). Minimised on purpose is the same. `caffeinate` does not help and Webots has no option for it; the start file
   sets `NSAppSleepDisabled` for Webots. The page says "slow" below 70 %. A controller that keeps the time itself in
   `--mode=fast` is not slowed down either, but then nothing else may run in fast mode.
-- Without a window (`--batch --minimize --no-rendering`) everything still works, the robot's camera included.
+- Without a window (`--batch --minimize --no-rendering`) everything still works, the robot's camera included. `--batch` also
+  leaves out the question about colours and usage data at Webots' first start; usage data is then not sent.
+- `.bat` files need Windows line ends (`.gitattributes`), and `timeout` fails when there is no keyboard input: wait with `ping`.
 - The release zip is built by `.github/workflows/windows.yml`; a tag `v*` publishes it. The workflow runs
-  `tools/selftest.py` with software rendering. It also tries the start without a
-  window (the page answers, a second start does not start a second Webots), but it does not test the page itself.
+  `tools/selftest.py` with software rendering. It also tries the start file (the
+  page answers, it is opened with its key, the first program runs, a second start does not start a second Webots), but it does not test the page itself.
 
 ## Testing
 
-- **Use a copy with ports of its own**; somebody may have the simulator open, and a second one on port 40001 stops with
-  "already in use". In the copy's world: `Ned2 { controllerArgs [ "--port" "40002" ] }`, Webots with `--port=1240`; in a
-  test program `pyniryo.api.tcp_client.TCP_PORT = 40002` before connecting. `NED2_PROGRAMS` names another programs folder.
+- **Use a copy with ports of its own, never 40001 and 1234.** The person at the computer may have the simulator open: a second
+  one on port 40001 stops with "already in use", and a test on 1234 then moves the robot in *their* simulator. Check with
+  `lsof` that nobody listens on your ports. In the copy's world: `Ned2 { controllerArgs [ "--port" "40002" ] }`, Webots with
+  `--port=1240`; in a test program `pyniryo.api.tcp_client.TCP_PORT = 40002` before connecting. `NED2_PROGRAMS` names another
+  programs folder, `BROWSER` another program in place of the web browser.
+- A test that speaks to the page's port needs the key from `~/.ned2-simulator-key`. To open the page in a steered Chrome
+  (`--headless=new --remote-debugging-port`), write the `#` of `#key=` as `%23` in `/json/new?…`. With a file named in
+  `BROWSER` that only logs its arguments, no tab opens on the user's screen.
+- `python tools/check_page.py` finds syntax errors in the page's script. One double name leaves the whole page dead.
 - **Run several copies side by side with `--mode=fast`**: 20 camera picks took 19 s, a queue at real speed over 15 min.
   Programs that wait by the wall clock or stop a belt need `--mode=realtime`: in fast mode the belt runs on while the stop
   command is on its way, and parts fall off its end (3 of 23 camera picks from the belt, 0 of 18 at normal speed).
@@ -137,7 +162,7 @@ Webots, works offline, plain words, and the same program file must run on the re
 ## Not checked yet
 
 A real Ned2 (everything in *Real robot*, following, the conveyor's sizes) · the page on Windows since v0.4, and there the 3D
-view and *Start in the browser.bat* · Linux · Edge, Firefox, Safari · a laptop with weak graphics · students.
+view and closing with the tab · Linux · Edge, Firefox, Safari · a laptop with weak graphics · students.
 
 ## Licence
 

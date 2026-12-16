@@ -58,7 +58,7 @@ def finger(n, s):
 }}"""
 
 # On the real Ned2 "up" in the picture points away from the gripper, the wide side lies across the sheet
-# (photo of NiryoStudio, course material), so the view is turned a quarter turn against the URDF.
+# (seen on a photo of NiryoStudio), so the view is turned a quarter turn against the URDF.
 CAM = rpy(0,0,-H+radians(13)) @ rpy(-H,0,0)
 assert (CAM[:,2] @ [1,0,0]) > 0.9
 camera = f"""Pose {{
@@ -109,7 +109,7 @@ out = f"""#VRML_SIM R2027a utf8
 # Niryo Ned2 with Gripper 1 and camera (vision set).
 # Lengths, joint limits, weights and the 3D models come from Niryo's ned_ros v5.9.0
 # (https://github.com/NiryoRobotics/ned_ros, GPL-3.0). The collision shapes are simplified boxes and cylinders.
-# The camera sits where it is on a side-view photo of our Ned2 (42 mm from the gripper axis, tilted 13 degrees);
+# The camera sits where it is on a side-view photo of a Ned2 (42 mm from the gripper axis, tilted 13 degrees);
 # Niryo's file has it 29 mm away, where the gripper would hide part of the sheet.
 PROTO Ned2 [
   field SFVec3f    translation 0 0 0

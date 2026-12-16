@@ -668,8 +668,7 @@ class Ned2(Supervisor):
         elif name == "S":
             self.push_sheet()
         elif name == "P":
-            import webbrowser
-            webbrowser.open(address(self.getName()))
+            self.panel.open_page()
         elif name == "B":
             if not self.belts:
                 raise RobotError("There is no conveyor belt on the table. Add one in the control panel, under Table.")

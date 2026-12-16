@@ -1,5 +1,7 @@
 @echo off
-rem Starts Webots with the simulated Ned2, using the Python in this folder (it has PyNiryo).
+rem Starts the simulated Ned2 with the Python in this folder (it has PyNiryo).
+rem Webots runs without its window, and the control panel opens in the browser. Closing that tab ends Webots.
+rem Words after it:  --window  with Webots' own window;  ned2_conveyor.wbt  another world from the folder worlds.
 setlocal
 set "HERE=%~dp0"
 set "PATH=%HERE%python;%HERE%python\Scripts;%PATH%"
@@ -19,17 +21,29 @@ if not defined WEBOTS (
   pause
   exit /b 1
 )
-set "WORLD=%~1"
-if not defined WORLD set "WORLD=ned2.wbt"
-rem "Start in the browser.bat" sets NED2_BROWSER: Webots runs without its window and the control panel opens by itself.
-set "OPTIONS="
-set "PAGE=http://localhost:1234/robot_windows/ned2_panel/ned2_panel.html?name=Ned2"
-if defined NED2_BROWSER (
-  set "OPTIONS=--batch --minimize --no-rendering"
-  rem Only the page had been closed and the simulator still runs: open the page again.
-  curl.exe --silent --fail --max-time 3 --output nul "%PAGE%" && (
-    start "" "%PAGE%"
-    exit /b 0
-  )
+
+set "WORLD=ned2.wbt"
+set "WINDOW="
+for %%W in (%*) do if "%%~W"=="--window" (set "WINDOW=1") else set "WORLD=%%~W"
+if defined WINDOW (
+  start "" "%WEBOTS%" "%HERE%worlds\%WORLD%"
+  exit /b 0
 )
-start "" "%WEBOTS%" %OPTIONS% "%HERE%worlds\%WORLD%"
+set "PAGE=http://localhost:1234/robot_windows/ned2_panel/ned2_panel.html?name=Ned2"
+rem The browser was ended without closing the tab, and the simulator still runs: open the page again.
+curl.exe --silent --fail --max-time 3 --output nul "%PAGE%" && (
+  echo The simulator is already running. Its control panel opens in your browser.
+  start "" "%PAGE%"
+  exit /b 0
+)
+echo The simulator is starting. The control panel opens in your browser in a few seconds.
+echo This window closes by itself.
+set "NED2_BROWSER=1"
+start "" "%WEBOTS%" --batch --minimize --no-rendering "%HERE%worlds\%WORLD%"
+for /l %%N in (1,1,60) do (
+  curl.exe --silent --fail --max-time 3 --output nul "%PAGE%" && exit /b 0
+  ping -n 2 127.0.0.1 >nul
+)
+echo The simulator has not answered for a minute. Is Webots R2027a installed?
+pause
+exit /b 1

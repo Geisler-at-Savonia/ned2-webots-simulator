@@ -4,9 +4,12 @@ Webots carries text between the page and the controller. Both sides send JSON pa
 so that quotes and line breaks in a student's program arrive unchanged.
 """
 import base64
+import hmac
 import json
 import os
 import queue
+import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -33,6 +36,27 @@ def address(robot_name):
     folder = os.path.basename(os.environ.get("WEBOTS_INSTANCE_PATH", "").rstrip("/\\"))
     port = folder if folder.isdigit() else "1234"
     return f"http://localhost:{port}/robot_windows/ned2_panel/ned2_panel.html?name={robot_name}"
+
+
+def panel_key():
+    """The key every order from the page must carry. Webots' port is open to the whole network and to any web page in the
+    browser, and the page can run Python programs: without a key anybody could do that on this computer.
+    It is kept in the home folder, so that a browser has to be given it only once."""
+    file = Path.home() / ".ned2-simulator-key"
+    try:
+        key = file.read_text().strip()
+        if re.fullmatch("[0-9a-f]{32}", key):
+            return key
+    except (OSError, ValueError):
+        pass
+    key = secrets.token_hex(16)
+    try:
+        file.touch(mode=0o600)
+        file.chmod(0o600)
+        file.write_text(key)
+    except OSError:
+        pass                                # then it is the key for this run only
+    return key
 
 
 def programs_folder():
@@ -72,6 +96,10 @@ class Panel:
         self.camera_at = 0.0
         self.browser = bool(os.environ.get("NED2_BROWSER"))         # started without Webots' window: the page opens by itself
         self.started, self.opened = time.time(), False
+        # For the end without a window: seconds since the last hello (None: no page yet), what the last page said it does, when poll() last ran
+        self.silent, self.leaving, self.asleep, self.polled = None, False, False, 0.0
+        self.key = panel_key()
+        self.refused_at, self.invited_at, self.invited = 0.0, 0.0, 0        # pages without the key: see refuse()
         self.asked = {}                     # frames in which an open page shows the pose, and when it last said so
         self.working = False
         self.program = None
@@ -85,6 +113,7 @@ class Panel:
         self.real, self.on_real, self.follows = RealLink(self), False, False
         self.page, self.view_sum = page_sum(), page_sum("view3d/view3d.js", "view3d/model.json")
         self.filmed = 0.0                       # when a page last asked for the camera picture
+        self.first_table = self.table()
 
     # ------------------------------------------------------------------ talking to the page
     def send(self, kind, **values):
@@ -99,11 +128,17 @@ class Panel:
                 break
             try:
                 message = json.loads(base64.b64decode(text))
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue                    # Webots' own "init robot window"
+            if not isinstance(message, dict):
+                continue
+            if not hmac.compare_digest(str(message.get("key")).encode(), self.key.encode()):
+                self.refuse(message)
+                continue
             self.heard = time.time()
             what = message.get("do")
             if what == "hello":
+                self.silent, self.leaving, self.asleep = 0.0, False, False
                 # Several pages can be open, each with its own choices. So nothing here is switched off, it only runs out.
                 if message.get("frame"):
                     self.asked[str(message["frame"])] = time.time()
@@ -113,9 +148,12 @@ class Panel:
                     self.filmed = time.time()
             elif what == "stop":
                 self.stop_program()
+            elif what == "bye":             # a page was closed, or it is only loading again
+                self.leaving = True
+            elif what == "asleep":          # the browser puts a tab to sleep that nobody has looked at for long
+                self.asleep = True
             elif what == "quit":            # only offered when Webots was started without its window
-                self.stop_program(quiet=True)
-                self.robot.simulationQuit(0)
+                self.quit()
             elif what == "try":             # something is being dragged in the plan of the table: may it lie there?
                 self.try_place(message)
             elif what in ("step", "continue", "pause"):     # for a running program: see run_program.py
@@ -151,10 +189,20 @@ class Panel:
             else:
                 self.send("output", text=news)
         now = time.time()
+        if self.browser and self.silent is not None:
+            # Webots without a window ends with its last page: 8 s after it said goodbye (a page that only loads again is back
+            # by then), or after a minute without a word, because a browser that is quit often loses the goodbye.
+            # Only time in which this runs counts: after a long calculation, or when the computer has slept, an open page
+            # must first get its chance to speak.
+            self.silent += min(now - self.polled, 0.2)
+            if self.silent > 8 and self.leaving or self.silent > 60 and not self.asleep:
+                self.silent = None
+                self.quit()
+        self.polled = now
         if self.browser and not self.opened and now - self.started > 6:
             self.opened = True              # Webots opens the page by itself, unless somebody closed it there; an old page has answered by now
             if not self.heard:
-                webbrowser.open(address(self.robot.getName()))
+                self.open_page()
         if now - self.watched < 3:
             if now - self.seen_at > 0.03:
                 self.seen_at, news = now, self.view()
@@ -170,6 +218,38 @@ class Panel:
         elif now - self.sent > 0.1 and now - self.heard < 3:
             self.sent = now
             self.send("state", **self.state())
+
+    def open_page(self):
+        """Open the page in this computer's browser, with the key. Never print this address: Webots sends whatever the
+        controller prints to everybody who is connected to its port."""
+        webbrowser.open(address(self.robot.getName()) + "#key=" + self.key)
+
+    def refuse(self, message):
+        """An order without the right key. It is not carried out. Our own page gets the key when it asks: the browser on
+        this computer is then opened with it. Whoever asks from elsewhere only opens a tab here, and not many of them."""
+        now = time.time()
+        if message.get("do") == "ask":
+            if now - self.invited_at > 5 and self.invited < 10:
+                self.invited_at, self.invited, self.opened = now, self.invited + 1, True
+                self.open_page()
+        elif now - self.refused_at > 0.05:
+            self.refused_at = now
+            self.send("locked", me=str(message.get("me"))[:20], page=self.page)
+
+    def quit(self):
+        """End Webots. A table with other sheets, conveyors or parts than at the start is kept as the layout "Last table"."""
+        self.stop_program(quiet=True)
+        if self.table() != self.first_table:
+            try:
+                self.write_layout(self.layouts / "Last table.json")
+            except OSError:
+                pass
+        self.robot.simulationQuit(0)
+
+    def table(self):
+        """Where the sheets and belts are, and which parts exist. Not where the parts are: every program moves those."""
+        layout = self.robot.scene.layout()
+        return {**layout, "parts": [part["n"] for part in layout["parts"]]}
 
     def view(self):
         """What moves in the 3D view. Sent about 30 times a second while the view is open and something moves."""
@@ -405,15 +485,18 @@ class Panel:
         path = self.layouts / name
         if m.get("new") and path.exists():
             raise self.RobotError(f"There is a layout called {path.stem} already. Choose another name, or open that one first.")
-        layout = self.robot.scene.layout()
-        rows = ",\n".join(f'"{kind}": [\n  ' + ",\n  ".join(map(json.dumps, rows)) + "\n ]" for kind, rows in layout.items())
         try:
-            self.layouts.mkdir(exist_ok=True)
-            path.write_text("{" + rows + "}\n", encoding="utf-8")
+            self.write_layout(path)
         except OSError as error:
             raise self.RobotError(f"The layout could not be saved in {self.layouts}: {error.strerror or error}")
         self.send("layout_saved", name=path.stem, folder=str(self.layouts))
         self.do_files(m)
+
+    def write_layout(self, path):
+        layout = self.robot.scene.layout()
+        rows = ",\n".join(f'"{kind}": [\n  ' + ",\n  ".join(map(json.dumps, rows)) + "\n ]" for kind, rows in layout.items())
+        self.layouts.mkdir(exist_ok=True)
+        path.write_text("{" + rows + "}\n", encoding="utf-8")
 
     def do_layout_open(self, m):
         path = (self.examples / "layouts" if m.get("example") else self.layouts) / self.file_name(m, ".json")

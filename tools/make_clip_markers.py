@@ -1,6 +1,6 @@
 """Draws the two round markers of the conveyor's clips into ../worlds/textures (needs opencv, which comes with PyNiryo).
 
-Ring widths read off a photo of the clips in our lab: three have a white centre, the first one a black centre.
+Ring widths read off a photo of real clips: three have a white centre, the first one a black centre.
 """
 from pathlib import Path
 

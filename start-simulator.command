@@ -1,6 +1,7 @@
 #!/bin/bash
-# Mac and Linux: starts Webots with the simulated Ned2. Double-click it on a Mac; on Linux: bash start-simulator.command
-# Words after it: another world (ned2_conveyor.wbt), --browser (no Webots window, the control panel opens in the browser).
+# Mac and Linux: starts the simulated Ned2. Double-click it on a Mac; on Linux: bash start-simulator.command
+# Webots runs without its window, and the control panel opens in the browser. Closing that tab ends Webots.
+# Words after it:  --window  with Webots' own window;  ned2_conveyor.wbt  another world from the folder worlds.
 # The first start makes a Python environment with PyNiryo in the folder .venv (needs the internet once).
 cd "$(dirname "$0")" || exit 1
 if [ ! -x .venv/bin/python3 ]; then
@@ -21,18 +22,33 @@ if [ -z "$WEBOTS" ] || [ ! -x "$WEBOTS" ]; then
   read -r -p "Press Enter to close."
   exit 1
 fi
-# macOS slows a program down to a fifth when its window is covered, for example by the browser. This switches that off, for Webots only.
+# macOS slows a program down to a quarter when its window is covered, for example by the browser. This switches that off, for Webots only.
 [ "$(uname)" = Darwin ] && defaults write com.cyberbotics.webots NSAppSleepDisabled -bool YES
-WORLD=ned2.wbt OPTIONS=()
+WORLD=ned2.wbt WINDOW=
 for word in "$@"; do
-  if [ "$word" = --browser ]; then OPTIONS=(--batch --minimize --no-rendering); export NED2_BROWSER=1; else WORLD="$word"; fi
+  if [ "$word" = --window ]; then WINDOW=1; else WORLD="$word"; fi
 done
+if [ -n "$WINDOW" ]; then
+  nohup "$WEBOTS" "$PWD/worlds/$WORLD" >/dev/null 2>&1 &
+  echo "Webots is starting. You can close this window."
+  exit 0
+fi
+
 PAGE="http://localhost:1234/robot_windows/ned2_panel/ned2_panel.html?name=Ned2"
-if [ -n "$NED2_BROWSER" ] && curl --silent --fail --max-time 3 --output /dev/null "$PAGE"; then
-  echo "The simulator is already running. Its control panel opens in your browser."        # only the page had been closed
+answers() { curl --silent --fail --max-time 3 --output /dev/null "$PAGE"; }
+if answers; then
+  echo "The simulator is already running. Its control panel opens in your browser."        # the browser was ended without closing the tab
   if [ "$(uname)" = Darwin ]; then open "$PAGE"; else xdg-open "$PAGE"; fi
   exit 0
 fi
-nohup "$WEBOTS" "${OPTIONS[@]}" "$PWD/worlds/$WORLD" >/dev/null 2>&1 &
-if [ -n "$NED2_BROWSER" ]; then echo "The simulator is starting. The control panel opens in your browser in a few seconds."
-else echo "Webots is starting. You can close this window."; fi
+echo "The simulator is starting. The control panel opens in your browser in a few seconds."
+NED2_BROWSER=1 nohup "$WEBOTS" --batch --minimize --no-rendering "$PWD/worlds/$WORLD" >/dev/null 2>&1 &
+for _ in $(seq 60); do
+  if answers; then
+    echo "It is running. You can close this window. Closing the control panel's tab ends the simulator."
+    exit 0
+  fi
+  sleep 1
+done
+echo "The simulator has not answered for a minute. Is Webots R2027a installed? Try:  bash start-simulator.command --window"
+read -r -p "Press Enter to close."

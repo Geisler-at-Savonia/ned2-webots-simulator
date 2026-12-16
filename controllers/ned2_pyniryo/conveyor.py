@@ -1,8 +1,9 @@
 """The conveyor belts and their infrared sensors. Up to two, as PyNiryo knows them: ID_1 and ID_2.
 
 A belt is not a physical band: in every step, parts that lie on it get the belt's speed. The sensor is a
-light barrier across the belt. It is wired like ours in the lab: its input is True while the belt is empty
-and False while a part is in front of the sensor. Belt 1 uses DI5 (as in the lab), belt 2 uses DI4 (our choice).
+light barrier across the belt, wired as on Niryo's own conveyor: its input is True while the belt is empty
+and False while a part is in front of the sensor. Belt 1 uses DI5, where the connector for Niryo's IR sensor is;
+belt 2 uses DI4, which is this simulator's choice.
 """
 import numpy as np
 

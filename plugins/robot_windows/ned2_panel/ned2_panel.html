@@ -90,6 +90,9 @@
             border: 1px solid #f3b7b1; color: #7a1c15; max-width: 1284px; width: calc(100% - 36px); }
   #gone { display: none; margin: 14px auto 0; padding: 9px 12px; border-radius: 10px; background: var(--blue-soft); max-width: 1284px; width: calc(100% - 36px); }
   #gone.show { display: block; }
+  #locked { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: var(--paper); }
+  #locked[hidden] { display: none; }
+  #locked p { margin: 0; max-width: 560px; }
   #banner.show { display: flex; gap: 10px; align-items: center; }
   #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #1d2027; color: #fff;
            padding: 9px 14px; border-radius: 10px; max-width: min(92vw, 720px); display: none; z-index: 9;
@@ -276,11 +279,14 @@
     <button role="tab" data-tab="real">Real robot</button>
   </nav>
   <button id="lessonsbutton">Lessons</button>
-  <button id="quit" hidden title="Ends Webots, which runs without a window. Save your program and your table first.">Close the simulator</button>
+  <button id="quit" hidden title="Ends Webots, which runs without a window. Closing this tab does the same.">Close the simulator</button>
   <span id="link"><i></i><span>not connected</span></span>
   <span id="status"></span>
 </header>
 <div id="gone" role="status">Webots was closed. You can close this tab; your program is kept. The page connects again when Webots is started.</div>
+<div id="locked" hidden role="alertdialog" aria-label="This page is not connected to the simulator"><b>This tab is not connected to the simulator.</b>
+  <p>The control panel opens in another tab of your browser. Use that one; this one can be closed.</p>
+  <button id="asknow">Nothing opened? Try again</button></div>
 <div id="invite" hidden><span><b>New here?</b> Lesson 1 shows in five minutes how to move the robot and run a program.</span>
   <button id="invitestart" class="main">Start lesson 1</button><button id="inviteno">Not now</button></div>
 <div id="banner"><span>The arm has hit something and stopped.</span>
@@ -539,23 +545,39 @@ const $ = id => document.getElementById(id);
 const AXES = ['x', 'y', 'z', 'roll', 'pitch', 'yaw'];
 const EXAMPLE = `from pyniryo import *
 
-robot = NiryoRobot("127.0.0.1")       # the simulator. Real robot: "169.254.200.200" (cable) or "10.10.10.10" (its Wi-Fi)
-robot.calibrate_auto()
-robot.update_tool()
+robot = NiryoRobot("127.0.0.1")
 
-# Positions in metres, angles in radians. Pitch 1.57 = gripper straight down.
-robot.move(PoseObject(0.25, 0.0, 0.20, 0.0, 1.57, 0.0))
-print("The tool is at", robot.get_pose())
-
+robot.move(PoseObject(0.25, 0.10, 0.20, 0.0, 1.57, 0.0))
 robot.move_to_home_pose()
+
 robot.close_connection()
-`;
+`;                                                  // the same as examples/first_program.py
 const pack = text => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 const unpack = text => new TextDecoder().decode(Uint8Array.from(atob(text), c => c.charCodeAt(0)));
 const name = decodeURIComponent((location.search.match(/[?&]name=([^&]*)/) || [, 'Ned2'])[1]);
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------------------------------------------------------------- the link to Webots
+// Webots' port is open to the whole network and to every other web page in this browser. So the simulator does only what
+// comes with its key. It opens this page with the key behind the address (#key=...), and this browser keeps it.
+const brought = (location.hash.match(/^#key=([0-9a-f]+)$/) || [])[1];
+if (brought) { localStorage.setItem('ned2.key', brought); history.replaceState(null, '', location.pathname + location.search); }
+const me = Math.random().toString(36).slice(2, 12);
+const order = (what, values) => 'robot:' + name + ':' + pack(JSON.stringify({ ...values, do: what, key: localStorage.getItem('ned2.key') || '' }));
+// Webots itself may have opened this page, then it has no key. It asks, and the simulator opens a tab that has one.
+let askedAt = 0, lockedAt = 0;
+function askForKey() { if (socket && socket.readyState === 1 && Date.now() - heard < 700) { askedAt = Date.now(); socket.send(order('ask', {})); } }
+function noKey() {
+  lockedAt = Date.now();
+  $('locked').hidden = false;
+  if (!askedAt) askForKey();
+}
+$('asknow').onclick = askForKey;
+setInterval(() => {
+  if ($('locked').hidden) return;
+  if (Date.now() - lockedAt > 2500 && Date.now() - lastState < 1000) $('locked').hidden = true;      // the other tab has brought the key
+  else if (here && Date.now() - askedAt > 1500 && Date.now() - lastState < 1000) window.close();     // the other tab works
+}, 500);
 let socket = null, state = null, lastState = 0, frame = localStorage.getItem('ned2.frame') || '';
 // Webots keeps the connection open while a world is reloaded and drops it only when it quits. So a connection that
 // had worked and can't be made again for 3 seconds means that Webots was closed, and this tab closes too. A page can
@@ -597,14 +619,21 @@ function connect() {
 let heard = 0, lastHello = 0, waiting = [];
 function send(what, values = {}) {
   if (!socket || socket.readyState !== 1) return;
-  const text = 'robot:' + name + ':' + pack(JSON.stringify({ do: what, ...values }));
+  const text = order(what, values);
   if (Date.now() - heard < 700 && !waiting.length) socket.send(text);
   else if (!['hello', 'hold', 'drag'].includes(what) && Date.now() - lastState < 10000) waiting.push({ text, at: Date.now() });
 }
+// Webots without a window ends when its last page was closed. This is also sent when the page only loads again; then it
+// is back, and says hello, before the controller has waited long enough.
+function lastWord(what) {
+  if (socket && socket.readyState === 1 && Date.now() - heard < 3000) socket.send(order(what, {}));
+}
+window.addEventListener('pagehide', () => lastWord('bye'));
+document.addEventListener('freeze', () => lastWord('asleep'));      // the browser puts this tab to sleep; it can come back hours later
 function sendWaiting() {            // the controller has just been heard
   for (const { text, at } of waiting.splice(0)) if (Date.now() - at < 10000) socket.send(text);
 }
-const hello = () => send('hello', { frame, view: viewOpen(), camera: viewOpen() && $('v3cameraon').checked });
+const hello = () => send('hello', { me, frame, view: viewOpen(), camera: viewOpen() && $('v3cameraon').checked });
 setInterval(() => {
   const on = Date.now() - lastState < 4000;
   $('link').className = on ? 'on' : '';
@@ -643,7 +672,8 @@ function checkPage(sum) {
 }
 function receive(m) {
   if (m.page) checkPage(m.page);
-  if (m.kind === 'view3d') { if (view3d) view3d.news(m); }
+  if (m.kind === 'locked') { if (m.me === me) noKey(); }
+  else if (m.kind === 'view3d') { if (view3d) view3d.news(m); }
   else if (m.kind === 'camera') $('v3camera').src = 'data:image/jpeg;base64,' + m.picture;
   else if (m.kind === 'state') {
     const fresh = Date.now() - lastState > 4000;        // the first news, or the first after Webots was away
@@ -860,7 +890,7 @@ $('open').onclick = () => send('gripper', { open: true });
 $('close').onclick = () => send('gripper', { open: false });
 $('speed').onchange = () => send('speed', { percent: +$('speed').value });
 $('clear').onclick = () => send('clear_collision');
-$('quit').onclick = () => { if (confirm('Close the simulator? Your program is kept in this page. A table you want to keep has to be saved as a layout first.')) send('quit'); };
+$('quit').onclick = () => { if (confirm('Close the simulator? Your program is kept in this page. If you changed the sheets or conveyors, the table is kept as the layout “Last table”.')) send('quit'); };
 $('savepose').onclick = () => send('save_pose', { name: $('posename').value });
 $('mirrorip').value = localStorage.getItem('ned2.mirrorip') || '';
 $('mirrorstart').onclick = () => { localStorage.setItem('ned2.mirrorip', $('mirrorip').value); send('mirror', { on: true, ip: $('mirrorip').value }); };
@@ -986,7 +1016,7 @@ const ENUMS = {
   ObjectShape: { SQUARE: 'a square part', CIRCLE: 'a round part', ANY: 'any shape' },
   ObjectColor: { RED: '', GREEN: '', BLUE: '', ANY: 'any colour' },
   PinState: { HIGH: 'voltage on the pin / switched on', LOW: 'no voltage / switched off' },
-  PinID: { DI1: 'digital input 1', DI2: 'digital input 2', DI3: 'digital input 3', DI4: 'digital input 4', DI5: 'digital input 5: the IR sensor in our lab',
+  PinID: { DI1: 'digital input 1', DI2: 'digital input 2', DI3: 'digital input 3', DI4: 'digital input 4', DI5: 'digital input 5: the IR sensor of conveyor 1',
     DO1: 'digital output 1', DO2: 'digital output 2', DO3: 'digital output 3', DO4: 'digital output 4',
     AI1: 'analog input 1', AI2: 'analog input 2', AO1: 'analog output 1', AO2: 'analog output 2' },
   PinMode: { INPUT: '', OUTPUT: '' },

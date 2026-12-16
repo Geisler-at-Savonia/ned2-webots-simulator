@@ -30,7 +30,7 @@ BELT_TOP = 0.060
 MARKERS = [(0.08724, 0.08726), (0.08725, -0.08702), (-0.08701, -0.08702), (-0.08701, 0.08726)]
 SENSOR_AT = 0.12                            # the IR sensor's usual place along the belt, from its middle
 # The clips on a belt, with the sensor between them: the distances between them along and across the belt, and which one
-# is marker 1 (0 = in front on the sensor's side, then clockwise from above). Estimated from photos of our lab.
+# is marker 1 (0 = in front on the sensor's side, then clockwise from above). Estimated from photos.
 CLIPS = [0.11, 0.176, 0]
 CLIP_TOP = 0.065                            # height of the markers: a little above the belt's surface
 
