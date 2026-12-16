@@ -147,15 +147,15 @@ administrator rights, works offline, plain words, and the same program file must
   itself. Run it with `gh workflow run release.yml` before a tag; a tag `v*` publishes only if all four passed.
 - **Windows:** `packaging/setup.iss` (Inno Setup). Webots' own setup is Inno Setup too and takes `/CURRENTUSER`: it then
   goes to `%LOCALAPPDATA%\Programs\Webots` and asks for no administrator. It notes its folder in the registry under
-  `Uninstall\Webots_is1`, for the user or for the computer. If the user has an older Webots of their own, Webots' setup asks
-  before it replaces it.
+  `Uninstall\Webots_is1`, for the user or for the computer. An older Webots for all users stays. One for this user only is
+  replaced: Webots' setup asks first, also when it runs silently (`MsgBox`), and ends if the answer is no.
 - **Mac and Linux:** `packaging/install.sh`, run with `curl … | bash`. What `curl` downloads has no quarantine mark, so
   macOS opens it. Downloaded with a browser, unsigned programs are blocked until the user allows each one in the system
   settings, and neither Webots nor the simulator is signed by a registered developer. That is why there is no `.dmg`. The Python and PyNiryo inside come from
   `packaging/build.sh` (python-build-standalone).
 - **Where Webots is looked for** stands in two start files and `setup.iss`. `install.sh` asks the start file
-  (`--find-webots`). A Webots of another version is never touched: ours gets the version in its folder's name on Mac and
-  Linux.
+  (`--find-webots`). On Mac and Linux a Webots of another version is never
+  touched: ours has the version in its folder's name.
 - The sums of Webots' downloads stand in `install.sh` and `setup.iss`. Another version of Webots means: those, `NEEDED` in
   both start files, `#define Webots`, and the worlds' first line.
 - On Linux Webots uses libraries of the system. The list in `install.sh` has one more than Webots' own (`libxcb-shape0`);

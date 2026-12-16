@@ -1,6 +1,7 @@
 ; The Windows setup, made with Inno Setup 6:  iscc packaging\setup.iss   It needs the folder ned2-simulator, which the
 ; workflow release.yml puts together. It installs for the current user only, so no administrator is needed. It looks whether
-; Webots R2027a is on this computer and offers to download it only if not; another version for all users stays as it is.
+; Webots R2027a is on this computer and offers to download it only if not. An older Webots for all users stays as it is.
+; One for this user only can't: Webots' setup asks, removes it and installs R2027a in its place.
 #define Webots "R2027a"
 #define WebotsSum "439aa7d95462597835356a1204dfed34885a9adfdce478f52fd24a507c59c72f"
 #define Version GetEnv("NED2_VERSION")
@@ -29,7 +30,7 @@ OutputDir=..
 OutputBaseFilename=ned2-simulator-windows-setup
 
 [Tasks]
-Name: webots; Description: "Webots {#Webots}: the physics simulator that does the calculations (278 MB to download)"; GroupDescription: "Not found on this computer, and needed:"; Check: WebotsMissing
+Name: webots; Description: "{code:WebotsText}"; GroupDescription: "Not found on this computer, and needed:"; Check: WebotsMissing
 Name: desktopicon; Description: "An icon on the desktop"; GroupDescription: "Also:"
 
 [InstallDelete]
@@ -78,6 +79,12 @@ begin
   Result := not (IsWebots(FromRegistry(HKCU)) or IsWebots(FromRegistry(HKLM64)) or IsWebots(GetEnv('WEBOTS_HOME'))
     or IsWebots(ExpandConstant('{localappdata}\Programs\Webots')) or IsWebots(ExpandConstant('{commonpf64}\Webots')));
   if Result then Log('Webots {#Webots}: not found') else Log('Webots {#Webots}: already on this computer');
+end;
+
+function WebotsText(Param: String): String;
+begin
+  Result := 'Webots {#Webots}: the physics simulator that does the calculations (278 MB to download)';
+  if FromRegistry(HKCU) <> '' then Result := Result + '. It replaces the older Webots of this user; Webots'' setup asks before it does.';
 end;
 
 procedure LookAgain;

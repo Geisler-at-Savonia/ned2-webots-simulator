@@ -15,8 +15,9 @@ robot simulator that runs in the background.
 ## Install and start
 
 The installers work for the current user only, so no administrator rights are needed. They bring their own Python with
-PyNiryo, and they look whether Webots R2027a is already on the computer. Only if it is not, they download it; another
-version of Webots stays as it is. The computer needs about 2 GB of free space and an internet connection for the
+PyNiryo, and they look whether Webots R2027a is already on the computer. Only if it is not, they download it. Another
+version of Webots stays as it is, with one exception: on Windows, an older one that was installed for this user only has to
+be replaced, and Webots' setup asks before it does that. The computer needs about 2 GB of free space and an internet connection for the
 installation, not afterwards.
 
 **Windows 10 and 11**

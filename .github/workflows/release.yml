@@ -71,6 +71,9 @@ jobs:
           $webots = "$env:LOCALAPPDATA\Programs\Webots"
           if (-not (Test-Path "$webots\msys64\ucrt64\bin\webotsw.exe")) { throw "Webots is not in $webots" }
           Get-Content "$webots\resources\version.txt"
+          foreach ($folder in $webots, "$env:LOCALAPPDATA\Programs\Ned2 simulator") {
+            "{0}: {1:N2} GB" -f $folder, ((Get-ChildItem $folder -Recurse -File | Measure-Object Length -Sum).Sum / 1GB)
+          }
           Write-Host "`n----- A second time: now Webots must be found and not be downloaded again"
           Setup setup2.log
           if (Select-String -Path setup2.log -Pattern "webots_setup.exe" -Quiet) { throw "The setup wanted Webots again" }
@@ -93,6 +96,19 @@ jobs:
           cmd /c "`"$here\Start simulator.bat`" --find-webots"
           & "$here\python\python.exe" "$here\packaging\try_it.py" cmd /c "$here\Start simulator.bat"
           exit $LASTEXITCODE
+
+      - name: Remove it
+        shell: pwsh
+        run: |
+          $here = "$env:LOCALAPPDATA\Programs\Ned2 simulator"
+          Remove-Item "$here\packaging" -Recurse -Force        # only the test brought it
+          Start-Process "$here\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
+          Start-Sleep 5
+          if (Test-Path $here) { Get-ChildItem $here -Recurse -Force | Select-Object -First 20 -ExpandProperty FullName; throw "Something was left in $here" }
+          $programs = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Ned2 programs"
+          if (-not (Test-Path $programs)) { throw "The student's programs are gone" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Webots")) { throw "Webots is gone" }
+          Write-Host "The simulator is gone. The programs and Webots are still there."
 
       - uses: actions/upload-artifact@v4
         if: always()
