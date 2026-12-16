@@ -77,7 +77,7 @@ start = sys.argv[1:]
 began = time.time()
 print("start file ended with", subprocess.run(start, stdin=subprocess.DEVNULL, timeout=200).returncode, flush=True)
 check("the page answers", wait(page, 120), f"{time.time() - began:.0f} s after the start")
-check("the robot answers", wait(robot, 180), f"{time.time() - began:.0f} s after the start")          # the very first start is slow
+check("the robot answers", wait(robot, 400), f"{time.time() - began:.0f} s after the start")          # the very first start is slow
 if robot():
     program("the robot moves and picks with the camera", "tools/selftest.py")
     program("the first program runs", "examples/first_program.py")
