@@ -145,17 +145,21 @@ class Ned2(Supervisor):
             if t >= duration and (behind < 0.001 or t > duration + 0.5):
                 return
 
+    def check_free(self):
+        """May the arm be moved from the panel now?"""
+        if self.collision:
+            raise RobotError("The arm has hit something. Clear the collision first.")
+        if self.mirror.on:
+            raise RobotError(f"The simulator is following the real robot at {self.mirror.ip}, so it takes no moves. "
+                             "Stop following in the control panel first.")
+
     def drive(self, joints_at, rate, held):
         """Move steadily for as long as `held()` says so: the panel's buttons while they are pressed.
 
         `joints_at(s)` gives the joint angles after s metres (or radians) of the way, or None where the arm
         cannot go. `rate` is the speed along the way. Returns why it stopped early, or None.
         """
-        if self.collision:
-            raise RobotError("The arm has hit something. Clear the collision first.")
-        if self.mirror.on:
-            raise RobotError(f"The simulator is following the real robot at {self.mirror.ip}, so it takes no moves. "
-                             "Stop following in the control panel first.")
+        self.check_free()
         dt = self.dt / 1000
         fastest = arm.MAX_SPEED * 0.5 * dt          # per step, as in a programmed move at 100 %
         gain = rate * dt / 0.2                      # reaches full speed in 0.2 s, brakes in 0.1 s
@@ -174,17 +178,90 @@ class Ned2(Supervisor):
             if joints is None:
                 return "The arm cannot go further this way: end of its reach or a joint at its limit."
             s += step
-            before, self.goal = self.goal, joints
+            stuck = self.one_step(joints, stuck)
+
+    def one_step(self, joints, stuck):
+        """Send the joints there and let one simulation step pass. `stuck`: for how long the arm has been behind."""
+        before, self.goal = self.goal, joints
+        for motor, value in zip(self.motors, self.goal):
+            motor.setPosition(float(value))
+        self.tick()
+        stuck = stuck + self.dt / 1000 if np.abs(self.joints() - before).max() > 0.025 else 0.0
+        if stuck > 0.1:
+            self.goal = self.joints()
             for motor, value in zip(self.motors, self.goal):
                 motor.setPosition(float(value))
-            self.tick()
-            stuck = stuck + dt if np.abs(self.joints() - before).max() > 0.025 else 0.0
-            if stuck > 0.1:
-                self.goal = self.joints()
-                for motor, value in zip(self.motors, self.goal):
-                    motor.setPosition(float(value))
-                self.collision = True
-                raise RobotError("The arm has hit something and stopped.")
+            self.collision = True
+            raise RobotError("The arm has hit something and stopped.")
+        return stuck
+
+    def chase(self, wanted, blocked):
+        """Follow a place that keeps changing: the gripper while it is dragged in the 3D view.
+
+        `wanted()` gives the pose to go to and whether it is the last one, or None to stop. Where the arm cannot go
+        straight to it, it slides along the edge of its reach. `blocked(True)` is called while it cannot get closer.
+        """
+        self.check_free()
+        dt = self.dt / 1000
+        fastest = arm.MAX_SPEED * 0.5 * dt          # per step, as in a programmed move at 100 %
+        here = arm.forward(self.goal, self.tcp)
+        speed, spin = np.zeros(3), np.zeros(3)      # m/s and rad/s
+        stuck = waiting = 0.0
+
+        def limited(now, want, most, gain):
+            want = want * min(1.0, most / max(np.linalg.norm(want), 1e-9))
+            change = want - now
+            return now + change * min(1.0, gain * dt / max(np.linalg.norm(change), 1e-9))
+
+        def joints_to(shift, turn):
+            """Joint angles for this small step, and the pose after it. None where the arm cannot go."""
+            for _ in range(3):
+                place, angle = here.copy(), np.linalg.norm(turn)
+                place[:3, 3] += shift
+                if angle > 1e-9:
+                    place[:3, :3] = axis_turn(turn, angle) @ here[:3, :3]
+                if any(not arm.BOX[a][0] <= v <= arm.BOX[a][1] for a, v in zip("xyz", place[:3, 3])):
+                    return None
+                joints = arm.inverse(place, self.goal, self.tcp, only_near=True)
+                over = 99 if joints is None else (np.abs(joints - self.goal) / fastest).max()
+                if over <= 1:
+                    return joints, place
+                if over > 20:                       # out of reach, or the arm would have to turn itself over
+                    return None
+                shift, turn = shift / (over * 1.05), turn / (over * 1.05)       # near a singularity: go slower
+            return None
+
+        while True:
+            target, last = wanted() or (None, True)
+            if target is None:
+                way, turn = np.zeros(3), np.zeros(3)
+            else:
+                way, turn = target[:3, 3] - here[:3, 3], arm._turn(target[:3, :3] @ here[:3, :3].T)
+            speed, spin = limited(speed, 5 * way, 0.25, 1.5), limited(spin, 5 * turn, 1.2, 8.0)
+            slow = np.linalg.norm(speed) < 0.002 and np.linalg.norm(spin) < 0.01
+            if last and slow and (target is None or waiting > 0.2 or np.linalg.norm(way) < 5e-4 and np.linalg.norm(turn) < 3e-3):
+                return
+            out = np.array([here[0, 3], here[1, 3], 0.0]) / max(np.hypot(here[0, 3], here[1, 3]), 1e-6)
+            flat = speed * (1, 1, 0)
+            ways = [(speed, spin), (speed, 0 * spin), (flat - out * (flat @ out) + (0, 0, speed[2]), 0 * spin),
+                    (flat - out * (flat @ out), 0 * spin), (np.array([0, 0, speed[2]]), 0 * spin), (0 * speed, spin)]
+            found = None
+            for n, (along, round_) in enumerate(ways):
+                if n and np.linalg.norm(along) < 1e-4 and np.linalg.norm(round_) < 1e-3:
+                    continue
+                found = joints_to(along * dt, round_ * dt)
+                if found:
+                    break
+            joints = self.goal
+            if found:
+                joints, here = found
+                if n:
+                    speed, spin = along.astype(float), round_.astype(float)
+            else:
+                speed, spin = np.zeros(3), np.zeros(3)
+            waiting = waiting + dt if not found or n else 0.0
+            blocked(waiting > 0.05)
+            stuck = self.one_step(joints, stuck)
 
     def check_joints(self, joints):
         if len(joints) != 6:

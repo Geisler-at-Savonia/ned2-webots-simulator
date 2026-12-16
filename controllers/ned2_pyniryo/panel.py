@@ -48,11 +48,13 @@ def programs_folder():
     return Path(tempfile.mkdtemp(prefix="ned2_programs_"))
 
 
-def page_sum():
-    """A short sum over the panel's page, so that a browser with an older copy notices it. Same sum as in the page."""
-    total = 0
-    for byte in (Path(__file__).resolve().parents[2] / "plugins" / "robot_windows" / "ned2_panel" / "ned2_panel.html").read_bytes():
-        total = (total * 31 + byte) % 1000003
+def page_sum(*names):
+    """A short sum over the panel's page, so that a browser with an older copy notices it. Same sum as in the page.
+    With names: over these files beside the page."""
+    total, folder = 0, Path(__file__).resolve().parents[2] / "plugins" / "robot_windows" / "ned2_panel"
+    for name in names or ("ned2_panel.html",):
+        for byte in (folder / name).read_bytes():
+            total = (total * 31 + byte) % 1000003
     return str(total)
 
 
@@ -63,6 +65,10 @@ class Panel:
         self.heard = 0.0                    # when the page last said hello
         self.held, self.held_at = None, 0.0  # the jog button that is held down, and when the page last said so
         self.sent = 0.0
+        self.drag = None                    # the gripper is being dragged in the 3D view: the page's last message
+        self.drag_at, self.drag_start, self.blocked = 0.0, None, False
+        self.watched, self.seen, self.seen_at, self.seen_sent = 0.0, None, 0.0, 0.0     # the 3D view: when it last said so, what it was sent
+        self.camera_at = 0.0
         self.frame = ""                     # the frame the page wants the pose in
         self.working = False
         self.program = None
@@ -74,7 +80,7 @@ class Panel:
         self.examples = Path(__file__).resolve().parents[2] / "examples"
         self.touch = None                   # teaching a workspace by touching its markers: {"kind", "n", "name", "points"}
         self.real, self.on_real, self.follows = RealLink(self), False, False
-        self.page = page_sum()
+        self.page, self.view_sum, self.camera_on = page_sum(), page_sum("view3d/view3d.js", "view3d/model.json"), False
 
     # ------------------------------------------------------------------ talking to the page
     def send(self, kind, **values):
@@ -95,6 +101,8 @@ class Panel:
             what = message.get("do")
             if what == "hello":
                 self.frame = message.get("frame", "")
+                self.watched = time.time() if message.get("view") else 0.0
+                self.camera_on = bool(message.get("camera"))
             elif what == "stop":
                 self.stop_program()
             elif what == "try":             # something is being dragged in the plan of the table: may it lie there?
@@ -110,6 +118,11 @@ class Panel:
                     self.todo.append(message)
             elif what == "release":
                 self.held = None
+            elif what == "drag":            # the gripper is being dragged in the 3D view: sent again and again
+                if self.drag is not None or not (self.working or self.todo):
+                    if self.drag is None:
+                        self.todo.append({"do": "chase"})
+                    self.drag, self.drag_at = message, time.time()
             elif what in MOVES and (self.working or self.todo):
                 pass                        # a held button must not pile up moves
             else:
@@ -127,12 +140,33 @@ class Panel:
             else:
                 self.send("output", text=news)
         now = time.time()
+        if now - self.watched < 3:
+            if now - self.seen_at > 0.03:
+                self.seen_at, news = now, self.view()
+                if news != self.seen or now - self.seen_sent > 1:
+                    self.seen, self.seen_sent = news, now
+                    self.send("view3d", **news)
+            if self.camera_on and now - self.camera_at > 0.2:
+                self.camera_at = now
+                self.send("camera", picture=base64.b64encode(self.robot.cmd_get_image_compressed()[1]).decode())
         if now - self.sent > 0.5 and now - self.heard >= 3:
             self.sent = now
             self.send("ready")              # sign of life: an open page answers this with "hello"
         elif now - self.sent > 0.1 and now - self.heard < 3:
             self.sent = now
             self.send("state", **self.state())
+
+    def view(self):
+        """What moves in the 3D view. Sent about 30 times a second while the view is open and something moves."""
+        robot = self.robot
+        me = np.eye(4)
+        me[:3, :3], me[:3, 3] = robot.scene.base, robot.scene.spot
+        back = np.linalg.inv(me)
+        poses = {n: back @ np.array(node.getPose()).reshape(4, 4) for n, node in robot.scene.nodes["part"].items()}
+        return {"q": [round(float(v), 4) for v in robot.joints()], "fingers": [round(float(v), 4) for v in robot.finger_positions()],
+                "parts": {n: [round(float(v), 4) for v in pose[:3].T.reshape(-1)] for n, pose in poses.items()},
+                "belts": {n: round(belt.travelled, 3) for n, belt in robot.belts.items()},
+                "led": robot.led.get(), "blocked": self.blocked}
 
     def state(self):
         robot = self.robot
@@ -157,6 +191,8 @@ class Panel:
             self.touch = None
         return {
             "page": self.page,
+            "time": round(robot.getTime(), 2),
+            "view": self.view_sum,
             "touch": self.touch and self.touch_state(),
             "real": self.real.state(),
             "joints": [float(v) for v in joints],
@@ -175,6 +211,7 @@ class Panel:
             "table": table,
             "taught": {name: [[round(v, 4) for v in point] for point in points] for name, points in robot.workspaces.items()},
             "off": {name: robot.workspace_error(name) for name in robot.workspaces},
+            "tcp": [round(v, 5) for v in arm.pose(robot.tcp)],
             "tool": [round(at[0], 4), round(at[1], 4), round(at[2], 4), round(at[5], 3)],
             "port": self.port,
             "mirror": {"on": robot.mirror.on, "ip": robot.mirror.ip, "text": robot.mirror.text},
@@ -251,6 +288,30 @@ class Panel:
                 why = (f"Joint {' and '.join(at_limit)} is at its limit, so the arm cannot go further this way. "
                        "Move that joint away from its limit, or click once: a single step may find another way round.")
             self.send("note", text=why)
+
+    def do_chase(self, m):
+        """The gripper follows the mouse. When it is let go, the arm finishes the short rest of the way."""
+        robot, shown = self.robot, None
+
+        def wanted():
+            nonlocal shown
+            m, silent = self.drag, time.time() - self.drag_at
+            if silent > (4.0 if m.get("last") else 0.6):            # the page is gone, or the arm does not get there
+                return None
+            if m.get("id") != shown:                                # taken hold of (again): turns count from here
+                shown, self.drag_start = m.get("id"), arm.forward(robot.goal, robot.tcp)
+            x, y, z = map(float, m["at"])
+            target = self.drag_start.copy()
+            target[:3, :3] = arm.rotation(0, 0, float(m.get("turn", 0))) @ target[:3, :3]
+            target[:3, 3] = x, y, max(z, 0.001)                     # not into the table
+            return target, bool(m.get("last"))
+
+        def blocked(now):
+            self.blocked = now
+        try:
+            robot.chase(wanted, blocked)
+        finally:
+            self.drag, self.blocked = None, False
 
     def do_point_down(self, m):
         x, y, z, _, _, yaw = arm.pose(arm.forward(self.robot.goal, self.robot.tcp))

@@ -91,10 +91,8 @@ def part_text(n, at, turn, colour, shape):
 }}"""
 
 
-def belt_text(n, at, turn, sensor=SENSOR_AT, clips=None):
-    """The belt runs along the node's x axis: forward = +x, away from the motor. Sizes are assumed, not measured."""
-    band = (f'PBRAppearance {{ baseColorMap ImageTexture {{ url "textures/belt.png" }} textureTransform DEF BELT_TEXTURE'
-            f'{f"_{n}" if n > 1 else ""} TextureTransform {{ scale 7 1 }} roughness 0.9 metalness 0 }}')
+def belt_shapes(band):
+    """The boxes and rods a belt and its sensor are made of: place, size or turn, and look. For the page's 3D view too."""
     black = "PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.6 metalness 0 }"
     metal = "PBRAppearance { baseColor 0.42 0.43 0.45 roughness 0.4 metalness 0.6 }"
     blue = "PBRAppearance { baseColor 0.04 0.22 0.72 roughness 0.6 metalness 0 }"
@@ -106,6 +104,14 @@ def belt_text(n, at, turn, sensor=SENSOR_AT, clips=None):
     rods = [(f"{x} 0 0.0315", "1 0 0 1.5708", 0.0275, 0.14, black) for x in (-0.345, 0.345)]
     eye_boxes = [("0 -0.087 0.045", "0.026 0.018 0.030", black), ("0 -0.094 0.066", "0.026 0.004 0.040", black)]
     eye_rods = [("0 -0.107 0.071", "1 0 0 1.40", 0.009, 0.050, yellow), ("0 -0.098 0.0695", "1 0 0 1.40", 0.013, 0.006, black)]
+    return boxes, rods, eye_boxes, eye_rods
+
+
+def belt_text(n, at, turn, sensor=SENSOR_AT, clips=None):
+    """The belt runs along the node's x axis: forward = +x, away from the motor. Sizes are assumed, not measured."""
+    band = (f'PBRAppearance {{ baseColorMap ImageTexture {{ url "textures/belt.png" }} textureTransform DEF BELT_TEXTURE'
+            f'{f"_{n}" if n > 1 else ""} TextureTransform {{ scale 7 1 }} roughness 0.9 metalness 0 }}')
+    boxes, rods, eye_boxes, eye_rods = belt_shapes(band)
     draw = lambda boxes, rods, gap: "\n".join(
         [f"{gap}Pose {{ translation {place} children [ Shape {{ appearance {look} geometry Box {{ size {size} }} }} ] }}"
          for place, size, look in boxes]

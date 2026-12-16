@@ -144,4 +144,5 @@ for line in out.split("\n"):
     lead = len(s)-len(s.lstrip("}]"))
     lines.append("  "*max(0, depth-lead)+s); depth += o-c
 assert depth == 0, depth
-Path(__file__).parent.parent.joinpath("protos", "Ned2.proto").write_text("\n".join(lines))
+if __name__ == "__main__":             # make_view.py reads the numbers above too
+    Path(__file__).parent.parent.joinpath("protos", "Ned2.proto").write_text("\n".join(lines))
