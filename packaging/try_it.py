@@ -65,7 +65,8 @@ def program(name, file, *words):
 start = sys.argv[1:]
 began = time.time()
 print("start file ended with", subprocess.run(start, stdin=subprocess.DEVNULL).returncode, flush=True)
-check("the page and the robot answer", wait(page, 120) and wait(robot, 30), f"{time.time() - began:.0f} s after the start")
+check("the page answers", wait(page, 120), f"{time.time() - began:.0f} s after the start")
+check("the robot answers", wait(robot, 180), f"{time.time() - began:.0f} s after the start")          # the very first start is slow
 if robot():
     program("the robot moves and picks with the camera", "tools/selftest.py")
     program("the first program runs", "examples/first_program.py")
@@ -83,8 +84,8 @@ if robot():
     check("without its page Webots ends", wait(lambda: not running(), 100), f"{time.time() - began:.0f} s after the browser")
 else:
     print("----- Webots again, with its messages", flush=True)
-    webots = next((line.strip().strip('"') for line in subprocess.run(start[:-1] + [start[-1], "--find-webots"], capture_output=True, text=True,
-                   stdin=subprocess.DEVNULL).stdout.splitlines() if "ebots" in line), None)
+    finder = ["cmd", "/c", str(HERE / "Start simulator.bat")] if WINDOWS else ["/bin/bash", str(HERE / "start-simulator.command")]
+    webots = subprocess.run(finder + ["--find-webots"], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.strip().strip('"')
     if webots:
         webots = webots.replace("webotsw.exe", "webots.exe")
         folders = [str(Path(sys.executable).parent)]

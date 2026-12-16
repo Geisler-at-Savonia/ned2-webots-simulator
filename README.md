@@ -14,33 +14,56 @@ robot simulator that runs in the background.
 
 ## Install and start
 
-**Windows**
+The installers work for the current user only, so no administrator rights are needed. They bring their own Python with
+PyNiryo, and they look whether Webots R2027a is already on the computer. Only if it is not, they download it; another
+version of Webots stays as it is. The computer needs about 2 GB of free space and an internet connection for the
+installation, not afterwards.
 
-1. Install **Webots R2027a**: download `webots-R2027a_setup.exe` from its
-   [release page](https://github.com/cyberbotics/webots/releases/tag/R2027a) and run it.
-2. Download `ned2-simulator-windows.zip` from the *Releases* page of this repository and unzip it. It contains Python
-   and PyNiryo.
-3. Double-click **Start simulator.bat**.
+**Windows 10 and 11**
+
+1. Download **`ned2-simulator-windows-setup.exe`** from the
+   [latest release](https://github.com/Geisler-at-Savonia/ned2-webots-simulator/releases/latest) and run it. Windows may
+   say that it protected your computer, because the setup is not signed: click *More info*, then *Run anyway*.
+2. Start **Ned2 simulator** from the desktop or the Start menu.
+
+Without this setup: install Webots R2027a from its
+[release page](https://github.com/cyberbotics/webots/releases/tag/R2027a), unzip `ned2-simulator-windows.zip` from the
+latest release and double-click **Start simulator.bat** in it.
 
 **Mac and Linux**
 
-1. Install **Webots R2027a** from the same [release page](https://github.com/cyberbotics/webots/releases/tag/R2027a).
-   On a Mac, open it once with a right-click on the app and *Open*, because the app is not signed by a registered
-   developer.
-2. Install Python 3.9 or newer if the computer does not have it.
-3. Download this repository (*Code → Download ZIP*) and unzip it. On a Mac, double-click **start-simulator.command**;
-   on Linux, run `bash start-simulator.command`. The first start installs PyNiryo into the folder `.venv`.
-   If the Mac refuses to open the file, open *Terminal*, type `bash` and a space, drag the file into the window and press
-   Enter.
+1. Open the program *Terminal*, paste this line and press Enter:
+
+   ```bash
+   curl -fsSL https://github.com/Geisler-at-Savonia/ned2-webots-simulator/releases/latest/download/install.sh | bash
+   ```
+
+   ([`install.sh`](packaging/install.sh) can be read first. On a Mac this way avoids the block on programs that are not
+   registered with Apple.)
+2. The simulator starts by itself the first time. Later, start **Ned2 simulator** with Spotlight or from the folder
+   *Applications* in your home folder (Mac), or from the list of applications (Linux).
+
+On Linux, Webots may need libraries that the system does not have. The installer then shows the line that installs them;
+that one line does need an administrator. Webots runs only on computers with an Intel or AMD processor there.
+
+**A newer version** is installed the same way, over the old one. Programs and table layouts are kept in the folder
+*Ned2 programs* in *Documents* and stay.
+
+**To remove it:** on Windows in *Settings → Apps*; on Mac and Linux run the same line with `| bash -s -- --remove` at its
+end. Webots is a program of its own and is removed separately.
+
+### Starting and ending
 
 After some seconds the control panel opens in the web browser.
 
 **To end the simulator,** close the panel's browser tab. Webots ends with it a few seconds later. If you changed the
 sheets or conveyors on the table, the table is kept as the layout *Last table*.
 
-**Something does not work?** Start the simulator and run `python tools/selftest.py`. It moves the arm, picks a part with
-the camera and prints `OK` or what failed. On Windows, open `tools\Python for my programs.bat` first: in its
-window, `python` is the Python from the download.
+**Something does not work?** Start the simulator and run `tools/selftest.py`. It moves the arm, picks a part with the
+camera and prints `OK` or what failed. On Windows, open *Python for Ned2 programs* from the Start menu and type
+`python tools\selftest.py`. On a Mac, type in the Terminal:
+`cd ~/Library/Application\ Support/Ned2\ simulator && python/bin/python3 tools/selftest.py`; on Linux the folder is
+`~/.local/share/ned2-simulator`.
 
 ## The first program
 
@@ -191,8 +214,11 @@ place. The robot answers one program at a time.
 
 ## For advanced users
 
-**Webots' own window:** start with `--window`, for example `bash start-simulator.command --window`, or
-`"Start simulator.bat" --window` in a command window. The name of another world from the folder `worlds` can follow. The
+**Where the simulator is installed:** `%LOCALAPPDATA%\Programs\Ned2 simulator` (Windows),
+`~/Library/Application Support/Ned2 simulator` (Mac), `~/.local/share/ned2-simulator` (Linux).
+
+**Webots' own window:** in that folder, start the simulator with `--window`: `"Start simulator.bat" --window` on Windows,
+`bash start-simulator.command --window` on Mac and Linux. The name of another world from the folder `worlds` can follow. The
 control panel opens with a right-click on the robot and *Show Robot Window*, or with P after a click into the 3D view.
 With P, some other keys work there too: 1 to 9 put a part on the sheet, 0 clears it, G puts a part between the jaws, S
 bumps the sheet, B puts a part on the belt.
@@ -228,13 +254,17 @@ window covers Webots. `defaults delete com.cyberbotics.webots NSAppSleepDisabled
 
 ## Changing the simulator
 
+Clone the repository and run `bash start-simulator.command` in it (Mac and Linux). It finds Webots, makes a Python
+environment with PyNiryo in the folder `.venv` and starts the simulator from the clone. On Windows, install PyNiryo and
+Webots and open `worlds\ned2.wbt`.
+
 | Folder | What |
 |---|---|
 | `controllers/ned2_pyniryo/` | the Python program behind the robot: answers PyNiryo, moves the arm, talks to the panel |
 | `plugins/robot_windows/ned2_panel/` | the control panel: one HTML file, and `view3d` for the 3D picture. The lessons are the list `LESSONS` in the HTML file |
 | `protos/`, `worlds/` | the robot model and the scenes for Webots. Most of both is written by the programs in `tools/` |
 | `examples/` | programs and table layouts |
-| `windows/`, `start-simulator.command`, `.github/` | the start files, and the build of the Windows download |
+| `start-simulator.command`, `packaging/`, `.github/` | the start files, the installers, and the build that makes and tests them |
 
 [`AGENTS.md`](AGENTS.md) has the technical notes: how the parts work together, what is peculiar about Webots and PyNiryo,
 and how to test a change. Faults and ideas are welcome as *Issues*.
@@ -254,4 +284,4 @@ The repository is under the **GPL-3.0** (see [`LICENSE`](LICENSE)), because it c
 
 The arm's lengths and limits and the names of the commands were taken from `ned_ros` and PyNiryo. The 3D picture uses
 [three.js](https://threejs.org) 0.181.2 (MIT licence, see `view3d/three-LICENSE.txt`). Webots and PyNiryo are not part of
-this repository; the Windows download contains Python and PyNiryo with their own licences.
+this repository; the downloads contain Python and PyNiryo with their own licences.

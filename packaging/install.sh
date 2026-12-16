@@ -52,7 +52,7 @@ linux_libraries() {                                       # Webots uses librarie
   echo "Webots also needs some libraries that are not on this computer: $missing"
   echo "On Ubuntu and Debian this line installs them (it asks for an administrator's password):"
   echo
-  echo "  sudo apt install libglu1-mesa libegl1 libxkbcommon-x11-0 libxcb-keysyms1 libxcb-image0 libxcb-icccm4 libxcb-randr0 libxcb-render-util0 libxcb-xinerama0 libxcb-cursor0 libxcomposite1 libxtst6 libnss3 libsndio7.0"
+  echo "  sudo apt install libglu1-mesa libegl1 libxkbcommon-x11-0 libxcb-keysyms1 libxcb-image0 libxcb-icccm4 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-cursor0 libxcomposite1 libxtst6 libnss3 libsndio7.0"
   echo
   INCOMPLETE=1
 }
