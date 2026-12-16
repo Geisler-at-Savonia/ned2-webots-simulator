@@ -30,6 +30,8 @@ robot simulator that runs in the background.
 2. Install Python 3.9 or newer if the computer does not have it.
 3. Download this repository (*Code → Download ZIP*) and unzip it. On a Mac, double-click **start-simulator.command**;
    on Linux, run `bash start-simulator.command`. The first start installs PyNiryo into the folder `.venv`.
+   If the Mac refuses to open the file, open *Terminal*, type `bash` and a space, drag the file into the window and press
+   Enter.
 
 After some seconds the control panel opens in the web browser.
 
