@@ -1,0 +1,97 @@
+"""Tries an installed simulator the way a user does: start it, let it work, start it again, close the browser.
+
+    <its own python> packaging/try_it.py <start command ...>
+
+The workflow release.yml runs it on GitHub's computers. Not for a computer somebody works at: it ends the browser.
+"""
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+PAGE = "http://localhost:1234/robot_windows/ned2_panel/ned2_panel.html?name=Ned2"
+HERE = Path(__file__).resolve().parents[1]
+WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
+failed = []
+
+
+def page():
+    try:
+        return urllib.request.urlopen(PAGE, timeout=3).status == 200
+    except OSError:
+        return False
+
+
+def robot():
+    try:
+        socket.create_connection(("127.0.0.1", 40001), 3).close()
+        return True
+    except OSError:
+        return False
+
+
+def wait(what, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        if what():
+            return True
+        time.sleep(1)
+    return what()
+
+
+def running():
+    """How many Webots are there?"""
+    command = ["tasklist", "/fo", "csv", "/nh"] if WINDOWS else ["ps", "-axo", "comm="]
+    names = subprocess.run(command, capture_output=True, text=True).stdout.lower().splitlines()
+    name = '"webots-bin.exe"' if WINDOWS else "macos/webots" if MAC else "webots-bin"
+    return sum(line.startswith(name) if WINDOWS else line.strip().endswith(name) for line in names)
+
+
+def check(name, good, more=""):
+    print(("ok      " if good else "FAILED  ") + name, more, flush=True)
+    if not good:
+        failed.append(name)
+
+
+def program(name, file, *words):
+    began = time.time()
+    code = subprocess.run([sys.executable, str(HERE / file), *words], stdin=subprocess.DEVNULL).returncode
+    check(name, code == 0, f"{time.time() - began:.0f} s")
+
+
+start = sys.argv[1:]
+began = time.time()
+print("start file ended with", subprocess.run(start, stdin=subprocess.DEVNULL).returncode, flush=True)
+check("the page and the robot answer", wait(page, 120) and wait(robot, 30), f"{time.time() - began:.0f} s after the start")
+if robot():
+    program("the robot moves and picks with the camera", "tools/selftest.py")
+    program("the first program runs", "examples/first_program.py")
+    program("a browser has the page open, with its key", "tools/check_panel.py", "90")
+    subprocess.run(start, stdin=subprocess.DEVNULL)
+    time.sleep(5)
+    check("a second start does not start a second Webots", running() == 1, f"({running()} running)")
+    if WINDOWS:
+        for name in ("msedge", "chrome", "firefox"):
+            subprocess.run(["taskkill", "/f", "/im", name + ".exe"], capture_output=True)
+    else:
+        for name in ("Safari", "Google Chrome", "chrome", "chromium", "firefox"):
+            subprocess.run(["pkill", "-x", name])
+    began = time.time()
+    check("without its page Webots ends", wait(lambda: not running(), 100), f"{time.time() - began:.0f} s after the browser")
+else:
+    print("----- Webots again, with its messages", flush=True)
+    webots = next((line.strip().strip('"') for line in subprocess.run(start[:-1] + [start[-1], "--find-webots"], capture_output=True, text=True,
+                   stdin=subprocess.DEVNULL).stdout.splitlines() if "ebots" in line), None)
+    if webots:
+        webots = webots.replace("webotsw.exe", "webots.exe")
+        folders = [str(Path(sys.executable).parent)]
+        tried = subprocess.Popen([webots, "--batch", "--minimize", "--no-rendering", "--stdout", "--stderr", str(HERE / "worlds" / "ned2.wbt")],
+                                 env={**os.environ, "PATH": os.pathsep.join(folders + [os.environ["PATH"]])},
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        time.sleep(40)
+        tried.terminate()
+        print(tried.communicate(timeout=30)[0][-6000:])
+sys.exit("The test did not pass: " + ", ".join(failed) if failed else 0)

@@ -1,3 +1,4 @@
 # cmd.exe needs Windows line ends
 *.bat text eol=crlf
 *.command text eol=lf
+*.sh text eol=lf

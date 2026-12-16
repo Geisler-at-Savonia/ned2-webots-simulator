@@ -1,0 +1,174 @@
+name: Installers
+
+# Builds the downloads for Windows, Mac and Linux, installs each one on GitHub's computers with its installer (which also
+# fetches Webots), and tries it. A tag like v0.7 also publishes them, if all tests passed.
+# Try it before a tag:  gh workflow run release.yml
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PYTHON_VERSION: "3.12.10"     # the last 3.12 that python.org offers as an embeddable package
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the page's script
+        run: python tools/check_page.py
+
+      - name: Put the files together
+        shell: pwsh
+        run: |
+          $out = "ned2-simulator"
+          New-Item -ItemType Directory $out | Out-Null
+          Copy-Item controllers, docs, examples, plugins, protos, tools, worlds, LICENSE, README.md -Destination $out -Recurse
+          Copy-Item "packaging\Start simulator.bat" -Destination $out
+          Copy-Item "packaging\Python for my programs.bat" -Destination "$out\tools"
+
+          Invoke-WebRequest "https://www.python.org/ftp/python/$env:PYTHON_VERSION/python-$env:PYTHON_VERSION-embed-amd64.zip" -OutFile python.zip
+          Expand-Archive python.zip "$out\python"
+          # Without this file the Python behaves like an installed one: it reads PYTHONPATH,
+          # which Webots uses to hand over its own modules, and it finds Lib\site-packages.
+          Remove-Item "$out\python\python*._pth"
+          Invoke-WebRequest "https://bootstrap.pypa.io/get-pip.py" -OutFile get-pip.py
+          & "$out\python\python.exe" get-pip.py --no-warn-script-location
+          & "$out\python\python.exe" -m pip install --no-warn-script-location pyniryo
+          # The start file runs Python without writing .pyc files, so they come with it: otherwise every start would be slow.
+          & "$out\python\python.exe" -m compileall -q --invalidation-mode unchecked-hash "$out\python\Lib\site-packages" | Out-Null
+          & "$out\python\python.exe" -B -c "import pyniryo, cv2, numpy; print('PyNiryo works. cv2', cv2.__version__, 'numpy', numpy.__version__)"
+          if ($LASTEXITCODE -ne 0) { throw "PyNiryo does not work" }
+
+      - name: Make the zip and the setup
+        shell: pwsh
+        run: |
+          Compress-Archive ned2-simulator ned2-simulator-windows.zip
+          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0" }
+          $env:NED2_VERSION = $version
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Null }
+          & $iscc /Qp packaging\setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "The setup could not be made" }
+          Get-ChildItem ned2-simulator-windows* | Select-Object Name, @{ n = "MB"; e = { [int]($_.Length / 1MB) } }
+
+      - name: Install it with the setup, which also has to fetch Webots
+        shell: pwsh
+        run: |
+          function Setup($log) {
+            $p = Start-Process .\ned2-simulator-windows-setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/LOG=$log" -PassThru -Wait
+            Write-Host "Setup ended with code $($p.ExitCode)"
+            Select-String -Path $log -Pattern "Webots R2027a: ", "download", "exit code" | ForEach-Object { Write-Host $_.Line }
+            if ($p.ExitCode -ne 0) { Get-Content $log -Tail 40; throw "The setup failed" }
+          }
+          Setup setup1.log
+          $webots = "$env:LOCALAPPDATA\Programs\Webots"
+          if (-not (Test-Path "$webots\msys64\ucrt64\bin\webotsw.exe")) { throw "Webots is not in $webots" }
+          Get-Content "$webots\resources\version.txt"
+          Write-Host "`n----- A second time: now Webots must be found and not be downloaded again"
+          Setup setup2.log
+          if (Select-String -Path setup2.log -Pattern "webots_setup.exe" -Quiet) { throw "The setup wanted Webots again" }
+          # GitHub's machines have no graphics card: give Webots a software OpenGL (Mesa)
+          gh release download -R pal1000/mesa-dist-win -p "*-release-msvc.7z" -O mesa.7z
+          7z x mesa.7z -omesa x64\opengl32.dll x64\libgallium_wgl.dll x64\libglapi.dll -y | Out-Null
+          Copy-Item mesa\x64\*.dll "$webots\msys64\ucrt64\bin" -Force
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs", ([Environment]::GetFolderPath("Desktop")) -Recurse -Include *Ned2*.lnk | Select-Object -ExpandProperty FullName
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Try it
+        shell: pwsh
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          $here = "$env:LOCALAPPDATA\Programs\Ned2 simulator"
+          New-Item -ItemType Directory "$here\packaging" -Force | Out-Null
+          Copy-Item packaging\try_it.py "$here\packaging"
+          cmd /c "`"$here\Start simulator.bat`" --find-webots"
+          & "$here\python\python.exe" "$here\packaging\try_it.py" cmd /c "$here\Start simulator.bat"
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: |
+            ned2-simulator-windows.zip
+            ned2-simulator-windows-setup.exe
+
+  mac-and-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, name: mac-arm64 }
+          - { runner: macos-15-intel, name: mac-intel }
+          - { runner: ubuntu-latest, name: linux }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Put the files together
+        run: bash packaging/build.sh
+
+      - name: Install it, which also has to fetch Webots
+        run: |
+          export NED2_HUB="file://$PWD" NED2_NO_START=1
+          bash packaging/install.sh
+          echo; echo "----- A second time: now Webots must be found and not be downloaded again"
+          bash packaging/install.sh | tee second.txt
+          grep -q "already on this computer" second.txt
+
+      - name: "Linux: the libraries that the installer names, and a screen"
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update -q
+          sudo $(grep -o 'apt install lib[^"]*' packaging/install.sh) -y -q
+          sudo apt-get install -y -q xvfb xdg-utils
+          NED2_HUB="file://$PWD" NED2_NO_START=1 bash packaging/install.sh | tee third.txt
+          ! grep -q "needs some libraries" third.txt
+          Xvfb :99 -screen 0 1280x1024x24 >/dev/null 2>&1 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+
+      - name: Try it
+        run: |
+          if [ "$(uname)" = Darwin ]; then
+            here="$HOME/Library/Application Support/Ned2 simulator"; codesign -dv "$HOME/Applications/Ned2 simulator.app" 2>&1 | head -3
+            start=(/usr/bin/open -W "$HOME/Applications/Ned2 simulator.app")
+          else
+            here="$HOME/.local/share/ned2-simulator"; cat "$HOME/.local/share/applications/ned2-simulator.desktop"
+            start=(/bin/bash "$here/start-simulator.command")
+          fi
+          cp packaging/try_it.py "$here/packaging"
+          "$here/python/bin/python3" "$here/packaging/try_it.py" "${start[@]}"
+
+      - name: Remove it
+        run: bash packaging/install.sh --remove
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: ned2-simulator-*.tar.gz
+
+  publish:
+    needs: [windows, mac-and-linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloads
+          merge-multiple: true
+      - name: Publish as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" downloads/* packaging/install.sh --title "Ned2 simulator $GITHUB_REF_NAME" --notes-file packaging/release-notes.md

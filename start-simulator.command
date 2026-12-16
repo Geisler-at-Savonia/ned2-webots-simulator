@@ -1,27 +1,65 @@
 #!/bin/bash
-# Mac and Linux: starts the simulated Ned2. Double-click it on a Mac; on Linux: bash start-simulator.command
+# Mac and Linux: starts the simulated Ned2. The start icon made by the installer runs this file too.
 # Webots runs without its window, and the control panel opens in the browser. Closing that tab ends Webots.
-# Words after it:  --window  with Webots' own window;  ned2_conveyor.wbt  another world from the folder worlds.
-# The first start makes a Python environment with PyNiryo in the folder .venv (needs the internet once).
+# Words after it:  --window  with Webots' own window;  ned2_conveyor.wbt  another world from the folder worlds;
+#                  --find-webots  only says where Webots R2027a is, and fails if this computer doesn't have it.
+# In a copy of the repository the first start makes a Python environment with PyNiryo in the folder .venv (needs the
+# internet once). The installed simulator has its own Python in the folder python.
 cd "$(dirname "$0")" || exit 1
-if [ ! -x .venv/bin/python3 ]; then
-  echo "First start: installing PyNiryo into this folder. This takes about a minute."
-  python3 -m venv .venv && .venv/bin/python3 -m pip install --quiet --upgrade pip && .venv/bin/python3 -m pip install --quiet pyniryo
-  if ! .venv/bin/python3 -c "import pyniryo, cv2" 2>/dev/null; then
-    rm -rf .venv
-    echo "That did not work. Is Python 3 installed, and is this computer online?"
-    read -r -p "Press Enter to close."
-    exit 1
+NEEDED=R2027a                                             # the Webots this simulator was made and tested with
+
+stop() {                                                  # says what is wrong: in the terminal, or in a window if there is none
+  echo "$1"
+  if [ -t 0 ]; then read -r -p "Press Enter to close."
+  elif [ "$(uname)" = Darwin ]; then osascript -e 'on run words' -e 'display alert "Ned2 simulator" message (item 1 of words)' -e 'end run' "$1" >/dev/null 2>&1
+  elif command -v zenity >/dev/null; then zenity --error --title="Ned2 simulator" --text="$1" 2>/dev/null
+  elif command -v notify-send >/dev/null; then notify-send "Ned2 simulator" "$1"
+  fi
+  exit 1
+}
+
+webots_places() {                                         # every folder on this computer where Webots could be
+  if [ "$(uname)" = Darwin ]; then
+    printf '%s\n' /Applications/Webots.app "$HOME/Applications/Webots $NEEDED.app" "$HOME/Applications/Webots.app"
+    mdfind "kMDItemCFBundleIdentifier == 'com.cyberbotics.webots'" 2>/dev/null | grep -v '^/Volumes/'
+  else
+    [ -n "$WEBOTS_HOME" ] && echo "$WEBOTS_HOME"
+    printf '%s\n' "${XDG_DATA_HOME:-$HOME/.local/share}/webots-$NEEDED" /usr/local/webots /opt/webots "$HOME/webots"
+    # Not the snap package: it may not read the simulator's folder, nor run its Python.
+    command -v webots >/dev/null && dirname "$(readlink -f "$(command -v webots)")" | grep -v '/snap'
+  fi
+}
+find_webots() {                                           # its program; with a version only that one
+  webots_places | while read -r place; do
+    [ -z "$1" ] || grep -qs "^$1" "$place/Contents/Resources/version.txt" "$place/resources/version.txt" || continue
+    for program in "$place/Contents/MacOS/webots" "$place/webots"; do
+      [ -f "$program" ] && [ -x "$program" ] && echo "$program" && break 2
+    done
+  done
+}
+
+WEBOTS="$(find_webots $NEEDED)"
+if [ "$1" = --find-webots ]; then
+  [ -n "$WEBOTS" ] && echo "$WEBOTS"
+  exit
+fi
+[ -n "$WEBOTS" ] || WEBOTS="$(find_webots)"               # better another version than none
+[ -n "$WEBOTS" ] || stop "Webots was not found. Run the installer again, or install Webots $NEEDED from https://github.com/cyberbotics/webots/releases/tag/$NEEDED"
+
+if [ -x python/bin/python3 ]; then
+  PYTHON="$PWD/python/bin"
+else
+  PYTHON="$PWD/.venv/bin"
+  if [ ! -x .venv/bin/python3 ]; then
+    echo "First start: installing PyNiryo into this folder. This takes about a minute."
+    python3 -m venv .venv && .venv/bin/python3 -m pip install --quiet --upgrade pip && .venv/bin/python3 -m pip install --quiet pyniryo
+    if ! .venv/bin/python3 -c "import pyniryo, cv2" 2>/dev/null; then
+      rm -rf .venv
+      stop "PyNiryo could not be installed. Is Python 3 on this computer, and is it online?"
+    fi
   fi
 fi
-export PATH="$PWD/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1
-WEBOTS="/Applications/Webots.app/Contents/MacOS/webots"
-[ -x "$WEBOTS" ] || WEBOTS="$(command -v webots)"
-if [ -z "$WEBOTS" ] || [ ! -x "$WEBOTS" ]; then
-  echo "Webots was not found. Install Webots R2027a from https://github.com/cyberbotics/webots/releases"
-  read -r -p "Press Enter to close."
-  exit 1
-fi
+export PATH="$PYTHON:$PATH" PYTHONDONTWRITEBYTECODE=1
 # macOS slows a program down to a quarter when its window is covered, for example by the browser. This switches that off, for Webots only.
 [ "$(uname)" = Darwin ] && defaults write com.cyberbotics.webots NSAppSleepDisabled -bool YES
 WORLD=ned2.wbt WINDOW=
@@ -50,5 +88,4 @@ for _ in $(seq 60); do
   fi
   sleep 1
 done
-echo "The simulator has not answered for a minute. Is Webots R2027a installed? Try:  bash start-simulator.command --window"
-read -r -p "Press Enter to close."
+stop "The simulator has not answered for a minute. Webots was found here: $WEBOTS (it should be version $NEEDED). To see what is wrong, start it with Webots' window:  bash \"$PWD/start-simulator.command\" --window"
