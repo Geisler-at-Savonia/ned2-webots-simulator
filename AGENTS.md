@@ -73,6 +73,12 @@ Webots, works offline, plain words, and the same program file must run on the re
 - **Gripping is friction, not glue**, and needed two things. The contact of jaw and part is a little soft
   (`softCFM 0.001`): with a hard contact squares slipped 5–9 mm in a third of the picks. And after the jaws touch, one
   finger holds its place while the other presses, because the real jaws share one motor.
+- **The sheet's middle is 28 cm in front of the base.** From the observation joints in Niryo's manual
+  (`0.0, -0.13, -0.39, 0.1, -1.3, -0.10`) the camera sees all four markers only from 27 cm on. Where a real sheet lay was
+  never written down.
+- A pick more than about 5 mm off along the jaws misses the part or lands on it. The camera is 2 to 3 mm off on average.
+- Straight down, roll and yaw describe the same turn. After a bump that tilted the arm by 5° the panel shows large roll and
+  yaw although the jaws still point the same way. That is no fault.
 - Belt, clip and part sizes, the belt's speed and its sensor's place are **assumed from photos, not measured**.
 
 ## PyNiryo and the real robot (read in Niryo's sources)
