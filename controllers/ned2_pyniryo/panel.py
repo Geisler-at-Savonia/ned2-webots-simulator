@@ -30,6 +30,9 @@ MOVES = ("jog_joint", "jog_pose", "home", "gripper", "go_to_pose", "go_to_saved"
 TABLE = ("place", "add", "remove", "layout", "layout_open", "clear_sheet", "between_jaws", "push_sheet", "part", "belt_part", "clips", "sensor", "copy_cell",
          "teach", "touch_start")
 
+if "WEBOTS_ORIGINAL_LD_LIBRARY_PATH" in os.environ:         # Linux: Webots puts its own libraries before the system's. The browser,
+    os.environ["LD_LIBRARY_PATH"] = os.environ["WEBOTS_ORIGINAL_LD_LIBRARY_PATH"]     # started from here, would load them and fail.
+
 
 def address(robot_name):
     """The panel's web address. Webots serves it on its own port, which is the name of its temporary folder."""

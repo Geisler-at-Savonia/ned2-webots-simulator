@@ -81,11 +81,11 @@ if answers; then
 fi
 echo "The simulator is starting. The control panel opens in your browser in a few seconds."
 NED2_BROWSER=1 nohup "$WEBOTS" --batch --minimize --no-rendering "$PWD/worlds/$WORLD" >/dev/null 2>&1 &
-for _ in $(seq 60); do
+for _ in $(seq 120); do
   if answers; then
     echo "It is running. You can close this window. Closing the control panel's tab ends the simulator."
     exit 0
   fi
   sleep 1
 done
-stop "The simulator has not answered for a minute. Webots was found here: $WEBOTS (it should be version $NEEDED). To see what is wrong, start it with Webots' window:  bash \"$PWD/start-simulator.command\" --window"
+stop "The simulator has not answered for two minutes. Webots was found here: $WEBOTS (it should be version $NEEDED). To see what is wrong, start it with Webots' window:  bash \"$PWD/start-simulator.command\" --window"

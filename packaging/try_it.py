@@ -58,20 +58,32 @@ def check(name, good, more=""):
 
 def program(name, file, *words):
     began = time.time()
-    code = subprocess.run([sys.executable, str(HERE / file), *words], stdin=subprocess.DEVNULL).returncode
+    try:
+        code = subprocess.run([sys.executable, str(HERE / file), *words], stdin=subprocess.DEVNULL, timeout=300).returncode
+    except subprocess.TimeoutExpired:
+        code = "still running"
     check(name, code == 0, f"{time.time() - began:.0f} s")
+    return code == 0
+
+
+def browsers():
+    """The names of the browsers that run. Not their whole command: the page's key is in it."""
+    command = ["tasklist", "/fo", "csv", "/nh"] if WINDOWS else ["ps", "-axo", "comm="]
+    names = {line.split('","')[0].strip('"').split("/")[-1] for line in subprocess.run(command, capture_output=True, text=True).stdout.splitlines()}
+    return sorted(name for name in names if any(word in name.lower() for word in ("chrom", "firefox", "safari", "edge", "xdg")))
 
 
 start = sys.argv[1:]
 began = time.time()
-print("start file ended with", subprocess.run(start, stdin=subprocess.DEVNULL).returncode, flush=True)
+print("start file ended with", subprocess.run(start, stdin=subprocess.DEVNULL, timeout=200).returncode, flush=True)
 check("the page answers", wait(page, 120), f"{time.time() - began:.0f} s after the start")
 check("the robot answers", wait(robot, 180), f"{time.time() - began:.0f} s after the start")          # the very first start is slow
 if robot():
     program("the robot moves and picks with the camera", "tools/selftest.py")
     program("the first program runs", "examples/first_program.py")
-    program("a browser has the page open, with its key", "tools/check_panel.py", "90")
-    subprocess.run(start, stdin=subprocess.DEVNULL)
+    if not program("a browser has the page open, with its key", "tools/check_panel.py", "90"):
+        print("        browsers that run:", browsers(), flush=True)
+    subprocess.run(start, stdin=subprocess.DEVNULL, timeout=200)
     time.sleep(5)
     check("a second start does not start a second Webots", running() == 1, f"({running()} running)")
     if WINDOWS:

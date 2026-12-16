@@ -5,8 +5,8 @@ time to find out. How to install and use the simulator is in `README.md`; don't 
 If a change makes a line below wrong, fix the line in the same commit. Commit finished steps regularly.
 
 **Who uses it:** mechanical engineering students with little or no programming experience, on their own
-laptops, in a course that shares a few real Ned2. That decides most questions: no installation beyond
-Webots, works offline, plain words, and the same program file must run on the real robot.
+laptops, in a course that shares a few real Ned2. That decides most questions: one installer, no
+administrator rights, works offline, plain words, and the same program file must run on the real robot.
 
 ## Layout
 
@@ -17,7 +17,8 @@ Webots, works offline, plain words, and the same program file must run on the re
 | `controllers/ned2_pyniryo/scene.py` | everything on the table. The texts of sheets, belts and parts are only here; `tools/make_world.py` uses them too |
 | `plugins/robot_windows/ned2_panel/ned2_panel.html` | the whole page except the 3D view: one file, no library |
 | `plugins/robot_windows/ned2_panel/view3d/` | the 3D view. `view3d.js` is ours. `model.json` and the pictures are **generated** by `tools/make_view.py`: run it after `make_proto.py` or after a change of `belt_shapes` in `scene.py`. three.js is a copy from npm, unchanged |
-| `start-simulator.command`, `windows/Start simulator.bat` | the only start file of each system. Both set `NED2_BROWSER`, which tells the controller that Webots runs without its window; `--window` leaves it out |
+| `packaging/` | the installers, see *Downloads and installers* |
+| `start-simulator.command`, `packaging/Start simulator.bat` | the only start file of each system; the icons made by the installers run them. Both find Webots (R2027a first, then any other) and set `NED2_BROWSER`, which tells the controller that Webots runs without its window; `--window` leaves it out |
 | `examples/first_program.py` | the same lines as `EXAMPLE` in the page, which is what a new user finds in the editor. Keep both very short |
 | `docs/` | the pictures in the README, taken from the page at 1360 × 800 |
 | `protos/Ned2.proto`, `worlds/*.wbt` | **generated** by `tools/make_proto.py` and `tools/make_world.py`. Change the numbers there and run the tool, never the generated files |
@@ -133,9 +134,35 @@ Webots, works offline, plain words, and the same program file must run on the re
 - Without a window (`--batch --minimize --no-rendering`) everything still works, the robot's camera included. `--batch` also
   leaves out the question about colours and usage data at Webots' first start; usage data is then not sent.
 - `.bat` files need Windows line ends (`.gitattributes`), and `timeout` fails when there is no keyboard input: wait with `ping`.
-- The release zip is built by `.github/workflows/windows.yml`; a tag `v*` publishes it. The workflow runs
-  `tools/selftest.py` with software rendering. It also tries the start file (the
-  page answers, it is opened with its key, the first program runs, a second start does not start a second Webots), but it does not test the page itself.
+- The snap package of Webots is of no use here: it may read neither the simulator's folder nor its Python.
+- On Linux Webots starts with its own libraries in `LD_LIBRARY_PATH`, and a controller passes that on. Programs of the
+  system started from there can load the wrong libraries. `panel.py` puts the value from before back
+  (`WEBOTS_ORIGINAL_LD_LIBRARY_PATH`).
+
+## Downloads and installers
+
+- `.github/workflows/release.yml` builds everything, **installs it on GitHub's computers with the real installers** (four:
+  Windows, Mac with Apple and with Intel processor, Ubuntu) and runs `packaging/try_it.py` there: start, self-test with a
+  camera pick, first program, page open in a browser with its key, second start, browser ended. It does not test the page
+  itself. Run it with `gh workflow run release.yml` before a tag; a tag `v*` publishes only if all four passed.
+- **Windows:** `packaging/setup.iss` (Inno Setup). Webots' own setup is Inno Setup too and takes `/CURRENTUSER`: it then
+  goes to `%LOCALAPPDATA%\Programs\Webots` and asks for no administrator. It notes its folder in the registry under
+  `Uninstall\Webots_is1`, for the user or for the computer. If the user has an older Webots of their own, Webots' setup asks
+  before it replaces it.
+- **Mac and Linux:** `packaging/install.sh`, run with `curl … | bash`. What `curl` downloads has no quarantine mark, so
+  macOS opens it. Downloaded with a browser, unsigned programs are blocked until the user allows each one in the system
+  settings, and neither Webots nor the simulator is signed by a registered developer. That is why there is no `.dmg`. The Python and PyNiryo inside come from
+  `packaging/build.sh` (python-build-standalone).
+- **Where Webots is looked for** stands in two start files and `setup.iss`. `install.sh` asks the start file
+  (`--find-webots`). A Webots of another version is never touched: ours gets the version in its folder's name on Mac and
+  Linux.
+- The sums of Webots' downloads stand in `install.sh` and `setup.iss`. Another version of Webots means: those, `NEEDED` in
+  both start files, `#define Webots`, and the worlds' first line.
+- On Linux Webots uses libraries of the system. The list in `install.sh` has one more than Webots' own (`libxcb-shape0`);
+  without it Qt says only that no platform plugin could be started.
+- The start files run Python with `PYTHONDONTWRITEBYTECODE`, so the downloads bring their `.pyc` files, made with
+  `--invalidation-mode unchecked-hash`: unpacking changes the files' dates.
+- The very first start on a new Mac can take a minute or more, until macOS has looked through the new files.
 
 ## Testing
 
@@ -166,8 +193,9 @@ Webots, works offline, plain words, and the same program file must run on the re
 
 ## Not checked yet
 
-A real Ned2 (everything in *Real robot*, following, the conveyor's sizes) · the page on Windows since v0.4, and there the 3D
-view and closing with the tab · Linux · Edge, Firefox, Safari · a laptop with weak graphics · students.
+A real Ned2 (everything in *Real robot*, following, the conveyor's sizes) · the page on Windows by eye since v0.4, and there
+the 3D view · the installers by a person on a fresh computer (what Windows and macOS ask, how long it takes) · Linux other
+than Ubuntu · Firefox, Safari · a laptop with weak graphics · students.
 
 ## Licence
 

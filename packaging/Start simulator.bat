@@ -49,11 +49,11 @@ echo The simulator is starting. The control panel opens in your browser in a few
 echo This window closes by itself.
 set "NED2_BROWSER=1"
 start "" "%WEBOTS%" --batch --minimize --no-rendering "%HERE%worlds\%WORLD%"
-for /l %%N in (1,1,60) do (
+for /l %%N in (1,1,120) do (
   curl.exe --silent --fail --max-time 3 --output nul "%PAGE%" && exit /b 0
   ping -n 2 127.0.0.1 >nul
 )
-echo The simulator has not answered for a minute. Webots was found here, and it should be version %NEEDED%:
+echo The simulator has not answered for two minutes. Webots was found here, and it should be version %NEEDED%:
 echo "%WEBOTS%"
 pause
 exit /b 1
