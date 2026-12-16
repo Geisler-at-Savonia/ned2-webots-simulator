@@ -14,6 +14,8 @@ import threading
 import time
 from math import cos, radians, sin
 
+from pathlib import Path
+
 import numpy as np
 
 import kinematics as arm
@@ -29,6 +31,20 @@ def address(robot_name):
     return f"http://localhost:{port}/robot_windows/ned2_panel/ned2_panel.html?name={robot_name}"
 
 
+def programs_folder():
+    """Where the students' programs are kept: a folder in Documents, or in the home folder when there is none."""
+    wanted = os.environ.get("NED2_PROGRAMS")
+    home = Path.home()
+    for folder in ([Path(wanted)] if wanted else []) + [home / "Documents" / "Ned2 programs", home / "Ned2 programs"]:
+        try:
+            if folder.parent.is_dir():
+                folder.mkdir(exist_ok=True)
+                return folder
+        except OSError:
+            continue
+    return Path(tempfile.mkdtemp(prefix="ned2_programs_"))
+
+
 class Panel:
     def __init__(self, robot, port, error_type):
         self.robot, self.port, self.RobotError = robot, port, error_type
@@ -42,6 +58,8 @@ class Panel:
         self.output = queue.Queue()
         self.killed = set()
         self.folder = tempfile.mkdtemp(prefix="ned2_program_")
+        self.programs = programs_folder()
+        self.examples = Path(__file__).resolve().parents[2] / "examples"
 
     # ------------------------------------------------------------------ talking to the page
     def send(self, kind, **values):
@@ -64,6 +82,8 @@ class Panel:
                 self.frame = message.get("frame", "")
             elif what == "stop":
                 self.stop_program()
+            elif what in ("step", "continue", "pause"):     # for a running program: see run_program.py
+                self.tell_program(what[0])
             elif what == "hold":            # a jog button is being held: sent again and again until it is let go
                 key = (message.get("joint"), message.get("axis"), message.get("sign"))
                 if key == self.held:
@@ -78,7 +98,11 @@ class Panel:
             else:
                 self.todo.append(message)
         while not self.output.empty():
-            self.send("output", text=self.output.get())
+            news = self.output.get()
+            if isinstance(news, dict):
+                self.send("line", **news)
+            else:
+                self.send("output", text=news)
         now = time.time()
         if now - self.sent > 0.5 and now - self.heard >= 3:
             self.sent = now
@@ -302,29 +326,111 @@ class Panel:
             raise self.RobotError("Give it a name: letters, digits, _ or -, no spaces.")
         return name
 
+    # ------------------------------------------------------------------ the folder with the students' programs
+    def file_name(self, m):
+        name = str(m.get("name", "")).strip()
+        name = name[:-3] if name.lower().endswith(".py") else name
+        if not name or not all(c.isalnum() or c in "_- " for c in name) or len(name) > 60:
+            raise self.RobotError("Give the program a name: letters, digits, spaces, _ or -.")
+        return name + ".py"
+
+    def do_files(self, m=None):
+        def names(folder):
+            try:
+                return sorted((f.name for f in folder.glob("*.py")), key=str.lower)
+            except OSError:
+                return []
+        self.send("files", folder=str(self.programs), mine=names(self.programs), examples=names(self.examples))
+
+    def do_file_open(self, m):
+        name = self.file_name(m)
+        folder = self.examples if m.get("example") else self.programs
+        try:
+            text = (folder / name).read_text(encoding="utf-8", errors="replace")
+        except OSError as error:
+            raise self.RobotError(f"{name} could not be opened: {error.strerror or error}")
+        self.send("file", name=name, text=text, example=bool(m.get("example")))
+
+    def do_file_save(self, m):
+        name = self.file_name(m)
+        path = self.programs / name
+        if m.get("new") and path.exists():
+            raise self.RobotError(f"There is a program called {name} already. Choose another name, or open that one first.")
+        try:
+            with open(path, "w", encoding="utf-8", newline="\n") as file:
+                file.write(str(m["text"]))
+        except OSError as error:
+            raise self.RobotError(f"{name} could not be saved in {self.programs}: {error.strerror or error}")
+        self.send("saved", name=name, folder=str(self.programs))
+        self.do_files()
+
+    def do_show_folder(self, m):
+        folder = str(self.programs)
+        if sys.platform == "win32":
+            os.startfile(folder)
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", folder])
+
+    # ------------------------------------------------------------------ positions in a program, before it runs
+    def do_check(self, m):
+        """Can the arm reach the positions written in the program? Answers with one sentence per position that it can't."""
+        robot, results = self.robot, []
+        for item in m["items"][:80]:
+            values, problem = [float(v) for v in item["values"]], ""
+            if item["kind"] == "JointsPosition":
+                for n, (value, (low, high)) in enumerate(zip(values, arm.LIMITS), 1):
+                    if not low <= value <= high:
+                        problem = f"Joint {n} turns from {low:.2f} to {high:.2f} rad. {value:g} is outside."
+                        break
+            else:
+                for axis, value in zip("xyz", values):
+                    low, high = arm.BOX[axis]
+                    if not low <= value <= high:
+                        problem = f"{axis} = {value:g} m is outside what the robot accepts ({low:g} to {high:g} m)."
+                        break
+                if not problem and arm.inverse(arm.matrix(*values), np.array(robot.goal, float), robot.tcp) is None:
+                    problem = ("The arm cannot reach this position: it is too far away, too close to the base, or the "
+                               "gripper cannot point this way there.")
+            results.append({"key": item["key"], "problem": problem})
+        self.send("checked", results=results)
+
     # ------------------------------------------------------------------ the student's program
     def do_run(self, m):
         self.stop_program(quiet=True)
         path = os.path.join(self.folder, "program.py")
-        with open(path, "w", encoding="utf-8") as file:
+        with open(path, "w", encoding="utf-8", newline="\n") as file:
             file.write(m["code"])
-        command = [sys.executable, "-u", path]
-        if self.port != 40001:              # tell PyNiryo this simulator's port without touching the program
-            command = [sys.executable, "-u", "-c", "import runpy, sys, pyniryo.api.tcp_client as c\n"
-                       f"c.TCP_PORT = {self.port}\nrunpy.run_path(sys.argv[1], run_name='__main__')", path]
+        runner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run_program.py")
+        command = [sys.executable, "-u", runner, path, str(self.port), "step" if m.get("step") else "run"]
         env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
         for key in ("WEBOTS_CONTROLLER_URL", "WEBOTS_ROBOT_NAME"):
             env.pop(key, None)
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        self.program = subprocess.Popen(command, cwd=m.get("folder") or self.folder, env=env, stdin=subprocess.DEVNULL,
+        self.program = subprocess.Popen(command, cwd=str(self.programs), env=env, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=flags)
         self.send("output", text="", clear=True)
         threading.Thread(target=self.read_output, args=(self.program,), daemon=True).start()
+
+    def tell_program(self, letter):
+        if self.program is not None and self.program.poll() is None:
+            try:
+                self.program.stdin.write(letter.encode() + b"\n")
+                self.program.stdin.flush()
+            except OSError:
+                pass
 
     def read_output(self, program):
         seen = ""
         for line in program.stdout:
             text = line.decode("utf-8", "replace")
+            if "\x00" in text:                  # a message from run_program.py: which line comes next
+                text, _, news = text.partition("\x00")
+                try:
+                    self.output.put(json.loads(news))
+                except ValueError:
+                    pass
+                if not text:
+                    continue
             seen += text
             self.output.put(text.replace(self.folder + os.sep, ""))
         code = program.wait()
@@ -333,7 +439,7 @@ class Panel:
         if program in self.killed:
             self.killed.discard(program)
         else:
-            self.output.put("\n[finished]\n" if code == 0 else "\n[ended with an error: read the last lines above]\n")
+            self.output.put("\n[finished]\n" if code == 0 else "\n[ended with an error]\n")
 
     def stop_program(self, quiet=False):
         if self.program is not None and self.program.poll() is None:

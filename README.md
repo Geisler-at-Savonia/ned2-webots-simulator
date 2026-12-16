@@ -62,7 +62,7 @@ It has three tabs:
 
 | Tab | What it does |
 |---|---|
-| **Robot** | *Move by hand*: − and + buttons move the tool along x, y, z or turn it, and move single joints. A click is one step (1 mm to 5 cm, 1° to 15°); a held button keeps the arm moving until it is let go, faster with a larger step chosen. Home position, *Gripper straight down*, gripper, speed. *Position of the tool*: x, y, z, roll, pitch, yaw, live, seen from the robot base or from any workspace or frame, and as a ready `PoseObject(...)` or `JointsPosition(...)` line. A position can be saved on the robot under a name; a saved position has *Go there* and *Into the program*. *Follow a real robot*, see below. |
+| **Robot** | *Move by hand*: − and + buttons move the tool along x, y, z or turn it, and move single joints. A click is one step (1 mm to 5 cm, 1° to 15°); a held button keeps the arm moving until it is let go, faster with a larger step chosen. Home position, *Gripper straight down*, gripper, speed. *Position of the tool*: x, y, z, roll, pitch, yaw, live, seen from the robot base or from any workspace or frame, and as a ready `PoseObject(...)` or `JointsPosition(...)` line. A position can be saved on the robot under a name; a saved position has *Go there* and *Into the program*. *Record a program by moving the robot*: move the robot, add a step (move here, pick here, place here, gripper, wait), and *Make a program from these steps* writes the program into the editor. *Follow a real robot*, see below. |
 | **Parts and workspace** | Puts a part on the sheet, clears the sheet, or puts a part between the jaws. Type where the sheet should lie and how far it is turned: *Move the sheet and teach it* also saves it as a workspace under the name given, as showing the four markers does on the real robot. *Move only* and *Bump* leave the robot believing the old place. |
 | **Program** | The editor, the program's output and a help box. See below. |
 
@@ -77,17 +77,30 @@ It has three tabs:
 - **Help for the command at the cursor.** With the cursor inside `robot.vision_pick( )` the box
   beside the editor says what the command does, what each value means (the one being typed is
   marked) and what comes back. It covers about 50 commands; the list knows all 134 of PyNiryo 1.3.
-- **When a program stops with an error,** the line Python names is marked red, and a button jumps
-  to it.
+- **Step.** *Step* runs the program one line at a time. The line that runs next is marked green,
+  and *Values* shows what the program's names hold at that moment (`found`, `color`, a counter).
+  *Run on* runs the rest; during a normal run, *Pause* stops before the next line.
+- **Before a program runs,** every `PoseObject(...)` and `JointsPosition(...)` written with plain
+  numbers is checked: a position the arm cannot reach, or one that looks like millimetres or
+  degrees, gets a yellow line number and a sentence saying why.
+- **When a program stops with an error,** the line is marked red, a button jumps to it, and *What
+  went wrong* says in one or two sentences what the error means and what to try: a misspelled
+  command (with the nearest real one), a missing colon or bracket, wrong indentation, a refused
+  move, a workspace name that does not exist, no connection. The output shows only the lines of
+  the student's own program, not PyNiryo's inner ones.
 - **Keys:** Ctrl+Enter runs, Ctrl+S saves (Mac: Cmd), Tab and Shift+Tab indent, Enter keeps the
   indentation and adds a level after a line that ends with `:`.
-- **Saving.** In Chrome and Edge the first Ctrl+S asks where to save and later ones write into
-  the same file. Other browsers have no such function: there each save is a new download.
+- **Saving.** Programs are kept by the simulator in the folder `Documents/Ned2 programs` (in the
+  home folder when there is no `Documents`; the environment variable `NED2_PROGRAMS` names another
+  place). Type a name, press Save or Ctrl+S; it works the same in every browser and asks nothing.
+  *Open a program* lists that folder and the examples of this repository. *Show the folder* opens
+  it in Explorer or Finder, for handing a file in. A program runs with that folder as its working
+  folder.
 - *Insert a command* lists common commands by topic; *Insert a position* adds a move to where the
   robot is now or to a saved position. Undo and Redo work as in any text box.
 
-The panel needs the simulation to run (not paused). The program in the editor is kept in the
-browser, so save it as a file at the end of the day.
+The panel needs the simulation to run (not paused). What is in the editor is also kept in the
+browser, so an unsaved program survives a reload of the page.
 
 ## Keys in the 3D view
 
@@ -201,6 +214,7 @@ tried; the browser view and a server were not.
 | `controllers/ned2_pyniryo/kinematics.py` | joint angles ↔ gripper position, timing of moves |
 | `controllers/ned2_pyniryo/network.py` | reads PyNiryo's messages from the network |
 | `controllers/ned2_pyniryo/panel.py` | the control panel's side in the controller |
+| `controllers/ned2_pyniryo/run_program.py` | runs a program for the panel: reports the line that comes next, waits in step mode |
 | `controllers/ned2_pyniryo/conveyor.py` | the conveyor belt and its IR sensor |
 | `controllers/ned2_pyniryo/mirror.py` | reads a real robot's joint angles for *Follow a real robot* |
 | `plugins/robot_windows/ned2_panel/ned2_panel.html` | the control panel's web page |

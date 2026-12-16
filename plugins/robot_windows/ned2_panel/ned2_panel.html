@@ -147,6 +147,23 @@
   pre#out { background: #14161a; color: #e6e8eb; border-radius: 10px; padding: 10px 12px; min-height: 120px; max-height: 340px;
             overflow: auto; margin: 0; font: 12.5px/1.45 var(--mono); white-space: pre-wrap; flex: 1; }
   #goerr { display: none; }
+  #runtext { font-size: 12.5px; color: var(--blue); font-weight: 600; }
+  #runline { position: absolute; left: 0; right: 0; height: 20px; background: rgba(27,127,59,.16); display: none; }
+  #warnbars div { position: absolute; left: 0; right: 0; height: 20px; background: rgba(214,150,0,.14); }
+  #numbers span.warn { background: #e0a100; color: #1d2027; border-radius: 3px 0 0 3px; cursor: pointer; }
+  #numbers span.run { background: var(--green); color: #fff; border-radius: 3px 0 0 3px; }
+  #numbers span.run::before { content: "▶ "; font-size: 9px; }
+  #checks { margin-top: 8px; padding: 7px 10px; border-radius: 9px; background: #fff6da; border: 1px solid #ecd58a; color: #5c4300; font-size: 13px; }
+  #checks button { min-height: 24px; padding: 0 8px; }
+  .box.explain { border-color: #f3b7b1; background: var(--red-soft); }
+  .box.explain h3 { color: var(--red); }
+  #values td { padding: 2px 4px; vertical-align: top; overflow-wrap: anywhere; }
+  #values td.name { width: 1%; }
+  #recsteps { margin: 10px 0 0; padding-left: 26px; }
+  #recsteps li { padding: 3px 0; }
+  #recsteps li span { display: inline-block; min-width: 130px; font-weight: 600; }
+  #recsteps li code { background: var(--paper); border-radius: 6px; padding: 2px 6px; overflow-wrap: anywhere; }
+  #recsteps li button { min-height: 24px; padding: 0 7px; margin-left: 4px; }
   @media (prefers-color-scheme: dark) {
     :root { --ink: #e8eaed; --soft: #9aa2ae; --line: #343a44; --paper: #15171b; --card: #1e2126; --blue: #7ea6ff;
             --blue-soft: #233252; --field: #262a31; --red-soft: #3a1614; --shadow: none;
@@ -154,6 +171,7 @@
     button.main { color: #0c1220; }
     #banner { border-color: #6d2a25; color: #ffcdc8; }
     #gutter { color: #6b7380; }
+    #checks { background: #3a3013; border-color: #6b5a1f; color: #f3dfa0; }
   }
 </style>
 </head>
@@ -219,6 +237,26 @@
       <button id="savepose">Save</button>
     </div>
     <div class="chips" id="poses" style="margin-top:8px"></div>
+  </section>
+
+  <section data-tab="robot" class="wide">
+    <h2>Record a program by moving the robot</h2>
+    <p class="hint" style="margin-top:0">Move the robot to a place with the buttons above, then add a step. Each step becomes one line of a program.
+      “Pick here” and “Place here” also go down to the place from above and back up, as <code>robot.pick</code> and <code>robot.place</code> do.</p>
+    <div class="row">
+      <button data-rec="move">+ Move here</button>
+      <button data-rec="pick">+ Pick here</button>
+      <button data-rec="place">+ Place here</button>
+      <button data-rec="close">+ Close gripper</button>
+      <button data-rec="open">+ Open gripper</button>
+      <button data-rec="wait">+ Wait 1 s</button>
+    </div>
+    <ol id="recsteps"></ol>
+    <p class="hint" id="recempty">No steps yet.</p>
+    <div class="row" style="margin-top:10px">
+      <button id="recmake" class="main">Make a program from these steps</button>
+      <button id="recclear">Clear the steps</button>
+    </div>
   </section>
 
   <section data-tab="robot" class="wide">
@@ -289,13 +327,17 @@
   <section class="wide" data-tab="program">
     <div class="row">
       <button id="run" class="main" title="Ctrl+Enter">▶ Run</button>
+      <button id="step" title="Runs the program one line at a time, so you see which line does what">⏭ Step</button>
       <button id="stop" class="danger" disabled>■ Stop</button>
-      <span style="width:8px"></span>
-      <button id="openfile">Open…</button>
-      <button id="savefile" title="Ctrl+S (Mac: Cmd+S)">Save</button>
-      <button id="saveas">Save as…</button>
-      <span id="filename"></span>
+      <span id="runtext"></span>
       <button id="example" class="push">Start again from the example</button>
+    </div>
+    <div class="row">
+      <select id="programs" aria-label="Open a program"><option value="">Open a program…</option></select>
+      <input type="text" id="progname" placeholder="name of your program" aria-label="Name of your program" style="width:210px">
+      <button id="savefile" title="Ctrl+S (Mac: Cmd+S)">Save</button>
+      <span id="filename"></span>
+      <button id="showfolder" class="push">Show the folder</button>
       <input type="file" id="file" accept=".py,text/x-python,text/plain" hidden>
     </div>
     <div class="row">
@@ -304,29 +346,33 @@
       <button id="undo" title="Ctrl+Z">↶ Undo</button>
       <button id="redo" title="Ctrl+Y or Ctrl+Shift+Z">↷ Redo</button>
     </div>
+    <div id="checks" hidden></div>
     <div id="work">
       <div>
         <div id="editor">
           <div id="gutter"><div id="numbers"></div></div>
           <div id="pad">
-            <div id="layer"><div id="curline"></div><div id="errline"></div><pre id="paint" aria-hidden="true"></pre></div>
+            <div id="layer"><div id="curline"></div><div id="warnbars"></div><div id="runline"></div><div id="errline"></div><pre id="paint" aria-hidden="true"></pre></div>
             <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Your Python program"></textarea>
           </div>
           <div id="suggest" hidden></div>
         </div>
         <p class="hint">Type <code>robot.</code> to see what the robot can do. <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>Enter</kbd> or <kbd>Tab</kbd>
           takes it, <kbd>Esc</kbd> closes the list, <kbd>Ctrl</kbd>+<kbd>Space</kbd> opens it. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs,
-          <kbd>Ctrl</kbd>+<kbd>S</kbd> saves (Mac: <kbd>Cmd</kbd>). A name underlined in red is one the robot does not know.</p>
+          <kbd>Ctrl</kbd>+<kbd>S</kbd> saves (Mac: <kbd>Cmd</kbd>). A name underlined in red is one the robot does not know;
+          a yellow line number marks a position the arm cannot go to.</p>
       </div>
       <div id="side">
         <div class="box"><h3>Help for the command at the cursor</h3><div id="help"></div></div>
+        <div class="box explain" id="explain" hidden><h3>What went wrong</h3><div id="explaintext"></div></div>
         <div class="row"><h3 style="margin:0">Output of your program</h3>
           <button id="goerr" class="push danger">Go to the line with the error</button></div>
         <pre id="out" aria-live="polite">Nothing has run yet.</pre>
+        <div class="box" id="valuesbox" hidden><h3 id="valuestitle">Values</h3><table id="values"></table></div>
         <p class="hint" id="now" style="margin:0"></p>
       </div>
     </div>
-    <p class="hint">The program is kept in this browser while you work. Save it as a file before you close Webots for the day.
+    <p class="hint">Save keeps your program in the folder <code id="folder">Ned2 programs</code> on this computer.
       The same file runs on the real robot when you change the IP address in the first line.</p>
   </section>
 </main>
@@ -394,7 +440,20 @@ setInterval(() => {
 }, 500);
 
 function receive(m) {
-  if (m.kind === 'state') { state = m; lastState = Date.now(); show(); }
+  if (m.kind === 'state') {
+    const fresh = Date.now() - lastState > 1500;        // the first news, or the first after Webots was away
+    state = m; lastState = Date.now(); show();
+    if (fresh) {
+      send('files');
+      for (const [key, value] of checked) if (value === null) checked.delete(key);
+      checkPositions();
+    }
+  }
+  else if (m.kind === 'line') lineNews(m);
+  else if (m.kind === 'files') showFiles(m);
+  else if (m.kind === 'file') fileOpened(m);
+  else if (m.kind === 'saved') fileSaved(m);
+  else if (m.kind === 'checked') positionsChecked(m);
   else if (m.kind === 'error') { endHold(false); toast(m.text, true); }
   else if (m.kind === 'note') { endHold(false); toast(m.text); }
   else if (m.kind === 'output') {
@@ -403,6 +462,7 @@ function receive(m) {
     out.textContent += m.text;
     out.scrollTop = out.scrollHeight;
     findErrorLine(out.textContent);
+    ended(out.textContent);
   }
 }
 let toastTimer = 0;
@@ -467,7 +527,7 @@ function show() {
   $('status').textContent = (s.running ? 'program running' : s.moving ? 'moving' : 'ready')
     + (s.port !== 40001 ? ' · port ' + s.port : '');
   $('status').className = s.running || s.moving ? 'busy' : '';
-  $('run').disabled = s.running; $('stop').disabled = !s.running;
+  controls();
   $('open').disabled = s.open; $('close').disabled = !s.open;
   if (document.activeElement !== $('speed')) $('speed').value = [10, 25, 50, 100].includes(s.speed) ? s.speed : 100;
   showParts(s.parts);
@@ -793,10 +853,14 @@ function colour(text, caret) {
 function paint() {
   const text = code.value, lines = text.split('\n').length;
   $('paint').innerHTML = colour(text, code.selectionStart) + '\n';
-  if ($('numbers').childElementCount !== lines || $('numbers').dataset.err !== String(errorLine)) {
-    $('numbers').dataset.err = errorLine;
+  const marks = errorLine + '|' + [...warnings.keys()].join();
+  if ($('numbers').childElementCount !== lines || $('numbers').dataset.marks !== marks) {
+    $('numbers').dataset.marks = marks;
     $('numbers').innerHTML = Array.from({ length: lines }, (_, n) =>
-      `<span${n + 1 === errorLine ? ' class="err" title="The error is in this line"' : ''}>${n + 1}</span>`).join('');
+      `<span${n + 1 === errorLine ? ' class="err" title="The error is in this line"'
+        : warnings.has(n + 1) ? ` class="warn" title="${esc(warnings.get(n + 1))}"` : ''}>${n + 1}</span>`).join('');
+    $('warnbars').innerHTML = [...warnings.keys()].map(n => `<div style="top:${PAD_TOP + (n - 1) * LINE}px"></div>`).join('');
+    controls();
   }
   scrolled();
 }
@@ -813,7 +877,7 @@ code.addEventListener('scroll', scrolled);
 function changed() {
   localStorage.setItem('ned2.program', code.value);
   if (errorLine) { errorLine = 0; $('goerr').style.display = 'none'; }
-  paint(); showFile();
+  paint(); showFile(); checkSoon();
 }
 function findErrorLine(output) {     // Python names the line; the last one named in the student's file is the one to look at
   const found = [...output.matchAll(/File "(?:[^"]*[\\/])?program\.py", line (\d+)/g)].pop();
@@ -1000,6 +1064,11 @@ function showHelp(owner, word, index, value) {
 }
 function help() {
   if (!$('suggest').hidden && offers[picked] && offers[picked].doc) return;
+  helpAtCursor();
+  const line = code.value.slice(0, code.selectionStart).split('\n').length;
+  if (warnings.has(line)) $('help').insertAdjacentHTML('afterbegin', `<p class="warn" style="margin:0 0 8px"><b>Line ${line}:</b> ${esc(warnings.get(line))}</p>`);
+}
+function helpAtCursor() {
   const pos = code.selectionStart, text = code.value, robots = robotNames(text);
   const here = call(pos);
   if (here && (!here.owner || robots.has(here.owner)) && showHelp(here.owner && 'robot', here.name, here.index, here.value)) return;
@@ -1080,56 +1149,6 @@ for (const kind of ['keyup', 'click', 'focus']) code.addEventListener(kind, e =>
 });
 code.addEventListener('blur', () => setTimeout(hide, 150));
 
-// ---------------------------------------------------------------- files
-let fileHandle = null, fileName = localStorage.getItem('ned2.filename') || '';
-function showFile() {
-  const saved = localStorage.getItem('ned2.saved');
-  $('filename').innerHTML = fileName ? `<b>${esc(fileName)}</b>` : 'not saved as a file yet';
-  $('filename').className = fileName && saved !== null && saved !== code.value ? 'changed' : '';
-}
-function remember(name) {
-  fileName = name; localStorage.setItem('ned2.filename', name); localStorage.setItem('ned2.saved', code.value); showFile();
-}
-const PYTHON = [{ description: 'Python program', accept: { 'text/x-python': ['.py'] } }];
-async function save(asNew) {
-  if (window.showSaveFilePicker) {            // Chrome and Edge: writes into the file itself, the second time without asking
-    try {
-      if (!fileHandle || asNew) fileHandle = await window.showSaveFilePicker({ suggestedName: fileName || 'my_program.py', types: PYTHON });
-      const file = await fileHandle.createWritable();
-      await file.write(code.value); await file.close();
-      remember(fileHandle.name); toast('Saved: ' + fileHandle.name);
-    } catch (error) {
-      if (error.name !== 'AbortError') toast('The file could not be saved: ' + error.message, true);
-    }
-    return;
-  }
-  const a = document.createElement('a');      // other browsers: the file goes to the Downloads folder
-  a.href = URL.createObjectURL(new Blob([code.value], { type: 'text/x-python' }));
-  a.download = fileName || 'my_program.py'; a.click(); URL.revokeObjectURL(a.href);
-  remember(a.download); toast(`Saved as ${a.download} in your Downloads folder.`);
-}
-async function openFile() {
-  if (!window.showOpenFilePicker) return $('file').click();
-  try {
-    const [handle] = await window.showOpenFilePicker({ types: PYTHON });
-    replaceAll(await (await handle.getFile()).text());
-    fileHandle = handle; remember(handle.name);
-  } catch (error) {
-    if (error.name !== 'AbortError') toast('The file could not be opened: ' + error.message, true);
-  }
-}
-$('file').onchange = async () => {
-  const f = $('file').files[0];
-  if (!f) return;
-  replaceAll(await f.text()); fileHandle = null; remember(f.name); $('file').value = '';
-};
-$('openfile').onclick = openFile;
-$('savefile').onclick = () => save(false);
-$('saveas').onclick = () => save(true);
-document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); showTab('program'); save(e.shiftKey); }
-});
-
 // ---------------------------------------------------------------- the lists above the editor
 const COMMANDS = {
   'Start and end': [
@@ -1197,19 +1216,291 @@ $('insertpose').onchange = () => {
 };
 $('undo').onclick = () => { code.focus(); document.execCommand('undo'); changed(); };
 $('redo').onclick = () => { code.focus(); document.execCommand('redo'); changed(); };
-$('run').onclick = () => {
-  if (!state || Date.now() - lastState > 1500) return toast('Not connected to the simulator. Is the simulation running (not paused) in Webots?', true);
-  errorLine = 0; $('goerr').style.display = 'none'; paint();
-  $('out').textContent = 'Starting…\n'; send('run', { code: code.value });
-};
-$('stop').onclick = () => send('stop');
 $('example').onclick = () => {
-  replaceAll(EXAMPLE);
+  replaceAll(EXAMPLE); opened = ''; $('progname').value = ''; localStorage.setItem('ned2.filename', ''); showFile();
   toast('The example is back. Undo brings your program back.');
 };
 
+
+// ---------------------------------------------------------------- running, stepping, and the line that runs
+let running = false, startedAt = 0, runLine = 0, paused = false;
+function controls() {
+  if (state && state.running) running = true;
+  else if (Date.now() - startedAt > 1500) running = false;
+  if (!running) { runLine = 0; paused = false; }
+  $('run').disabled = running && !paused;
+  $('run').textContent = running && paused ? '▶ Run on' : '▶ Run';
+  $('step').textContent = running && !paused ? '⏸ Pause' : '⏭ Step';
+  $('stop').disabled = !running;
+  $('runtext').textContent = !running ? '' : paused ? `Waiting before line ${runLine}. Step runs this line; Run on runs the rest.`
+    : runLine ? `Running line ${runLine}` : 'Running';
+  const old = $('numbers').querySelector('.run');
+  if (old) old.classList.remove('run');
+  if (runLine && $('numbers').children[runLine - 1]) $('numbers').children[runLine - 1].classList.add('run');
+  $('runline').style.display = runLine ? 'block' : 'none';
+  $('runline').style.top = PAD_TOP + (runLine - 1) * LINE + 'px';
+}
+function start(step) {
+  if (!state || Date.now() - lastState > 1500) return toast('Not connected to the simulator. Is the simulation running (not paused) in Webots?', true);
+  errorLine = 0; $('goerr').style.display = 'none'; $('explain').hidden = true; $('valuesbox').hidden = true; paint();
+  $('out').textContent = 'Starting…\n';
+  running = true; startedAt = Date.now(); paused = !!step; runLine = 0;
+  send('run', { code: code.value, step });
+  controls();
+}
+$('run').onclick = () => { if (running && paused) { paused = false; send('continue'); controls(); } else if (!running) start(false); };
+$('step').onclick = () => { if (!running) start(true); else send(paused ? 'step' : 'pause'); };
+$('stop').onclick = () => send('stop');
+function lineNews(m) {              // from the running program: the line that comes next
+  if (m.done) { runLine = 0; paused = false; showValues(m.values, 'Values at the end'); }
+  else {
+    runLine = m.line; paused = m.paused;
+    if (m.values) showValues(m.values, `Values before line ${m.line}`);
+    if (paused) {                   // keep the waiting line in view
+      const y = PAD_TOP + (runLine - 1) * LINE;
+      if (y < code.scrollTop || y > code.scrollTop + code.clientHeight - 2 * LINE) code.scrollTop = Math.max(0, y - code.clientHeight / 2);
+    }
+  }
+  controls(); scrolled();
+}
+function showValues(values, title) {
+  const names = Object.keys(values || {});
+  $('valuesbox').hidden = !names.length;
+  $('valuestitle').textContent = title;
+  $('values').innerHTML = names.map(n => `<tr><td class="name"><code>${esc(n)}</code></td><td><code>${esc(values[n])}</code></td></tr>`).join('');
+}
+
+// ---------------------------------------------------------------- an error, said in plain words
+function nearest(word, names) {     // the known name with the fewest changed letters
+  const distance = (a, b) => {
+    let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
+      row = next;
+    }
+    return row[b.length];
+  };
+  let best = '', least = Math.max(2, Math.floor(word.length / 3)) + 1;
+  for (const n of names) { const d = distance(word, n); if (d < least) { least = d; best = n; } }
+  return best;
+}
+const REFUSALS = [                  // what the robot (here: the simulator) answers, and what to do about it
+  [/in metres, not millimetres/, 'A position is far outside the robot’s range. Positions are written in metres: 250 mm is 0.25.'],
+  [/([xyz]) not in range/, m => `The ${m[1]} value of a position is outside what the robot accepts. Check the sign and that it is in metres (0.25, not 250).`],
+  [/joint_(\d) not in range/, m => `Joint ${m[1]} cannot turn that far. Joint angles are in radians (1.57 is a quarter turn), not degrees.`],
+  [/cannot reach/, 'The arm cannot get the gripper to this position in this direction: too far away, too close to the base, or the gripper would have to point a way the wrist cannot. Try a position closer to the middle of the table, or check pitch (1.57 = straight down).'],
+  [/No straight line/, 'The tool tip cannot travel in a straight line all the way to this position. Leave out linear=True, or go there in two shorter moves.'],
+  [/collision|hit something/, 'The arm ran into something (the table, a part, the conveyor) and stopped. Look at the 3D view to see where. Raise z for the move, or go above the place first; then “Clear the collision” and run again.'],
+  [/no workspace called/, 'The robot knows no workspace with this name. Names are case-sensitive: "W1" is not "w1". The Parts and workspace tab lists the workspaces.'],
+  [/There is no (pose|trajectory|frame) called/, m => `The robot has no saved ${m[1]} with this name. Check the spelling; saved positions are listed in the Robot tab.`],
+  [/no conveyor/, 'The belt was used before it was activated. First: conveyor = robot.set_conveyor()  (and start the world with the conveyor).'],
+  [/does not know the command/, 'The real robot has this command, the simulator does not.'],
+  [/following the real robot/, 'The simulator is following a real robot and takes no moves. Stop following in the Robot tab.'],
+  [/speed must be/, 'The speed is a percentage from 1 to 100.'],
+];
+function explain(output) {
+  const lines = output.split('\n');
+  let at = -1;
+  for (let i = lines.length - 1; i >= 0; i--) if (/^[A-Za-z_][\w.]*(Error|Exception|Interrupt)\b/.test(lines[i])) { at = i; break; }
+  if (at < 0) return '';
+  const [, kind, text] = lines[at].match(/^([\w.]+):?\s*([\s\S]*)$/);
+  const type = kind.split('.').pop();
+  let m;
+  if (type === 'AttributeError' && (m = text.match(/'NiryoRobot' object has no attribute '(\w+)'/))) {
+    const guess = nearest(m[1], ALL_METHODS);
+    return `The robot has no command called <code>${esc(m[1])}</code>.` + (guess ? ` Did you mean <code>robot.${guess}</code>?` : ' Type <code>robot.</code> and choose from the list.');
+  }
+  if (type === 'AttributeError' && (m = text.match(/type object '(\w+)' has no attribute '(\w+)'|^(\w+)$/)) && ENUMS[m[1] || ''])
+    return `<code>${m[1]}</code> has no value <code>${esc(m[2])}</code>. Possible: ${Object.keys(ENUMS[m[1]]).join(', ')}.`;
+  if (type === 'AttributeError' && (m = text.match(/has no attribute '(\w+)'/)))
+    return `The name after the dot, <code>${esc(m[1])}</code>, does not exist for this thing. Check the spelling.`;
+  if (type === 'NameError' && (m = text.match(/name '(\w+)' is not defined/))) {
+    const known = [...Object.keys(WORDS), ...Object.keys(ENUMS), 'robot', 'True', 'False', 'None', ...BUILTINS];
+    const guess = nearest(m[1], known);
+    if (WORDS[m[1]] || ENUMS[m[1]]) return `Python does not know <code>${m[1]}</code> because the first line is missing: <code>from pyniryo import *</code>`;
+    return `Python does not know the name <code>${esc(m[1])}</code>. ` + (guess && guess !== m[1] ? `Did you mean <code>${guess}</code>? Upper and lower case count.`
+      : 'Either it is misspelled, or the line that gives it a value has not run yet, or it is a text that needs quotes: "like this".');
+  }
+  if (type === 'IndentationError' || type === 'TabError')
+    return /expected an indented block/.test(text) ? 'After a line that ends with a colon (for, while, if, else, try) the next line must start four spaces further in.'
+      : 'This line starts at a different depth than the lines around it. Lines that belong together must start in the same column; use four spaces per level.';
+  if (type === 'SyntaxError') {
+    if (/was never closed/.test(text)) return 'A bracket or a quote was opened and not closed. Count the ( and ) in the marked line and the line above it.';
+    if (/unterminated string/.test(text)) return 'A text was started with a quote and has no closing quote in the same line.';
+    if (/expected ':'/.test(text)) return 'A colon is missing at the end of the line. Lines that start with for, while, if, else, def or try end with “:”.';
+    if (/forgot a comma/.test(text)) return 'Two values stand next to each other without a comma between them.';
+    if (/cannot assign|Maybe you meant '=='/.test(text)) return 'To compare two things write two equals signs: if color == ObjectColor.RED:  One equals sign gives a name a value.';
+    return 'Python cannot read this line. Usual causes: a missing bracket, comma, quote or colon, in this line or in the line above it.';
+  }
+  if (type === 'TypeError') {
+    if ((m = text.match(/(\w+)\(\) missing (\d+) required positional arguments?: (.*)/))) return `<code>${m[1]}</code> needs more values in its brackets: ${esc(m[3])} ${m[2] === '1' ? 'is' : 'are'} missing. Put the cursor into the brackets: the help box lists the values.`;
+    if ((m = text.match(/(\w+)\(\) takes (.*) but (\d+) (?:was|were) given/))) return `<code>${m[1]}</code> got too many values in its brackets. Put the cursor into the brackets: the help box lists the values it takes.`;
+    if ((m = text.match(/(\w+)\(\) got an unexpected keyword argument '(\w+)'/))) return `<code>${m[1]}</code> has no value called <code>${m[2]}</code>. Put the cursor into the brackets: the help box lists the names.`;
+    if (/cannot unpack|not iterable/.test(text)) return 'The names on the left of the = do not fit what the command gives back. The help box says how many values come back.';
+    return 'A value has the wrong kind here, for example a text where a number is needed, or a number where a pose is needed.';
+  }
+  if (type === 'ValueError' && (m = text.match(/(not enough|too many) values to unpack \(expected (\d+)(?:, got (\d+))?/)))
+    return `The command gives back ${m[3] || (m[1] === 'too many' ? 'more' : 'fewer')} values, but there are ${m[2]} names on the left of the =. The help box says what comes back.`;
+  if (type === 'ZeroDivisionError') return 'A number was divided by zero.';
+  if (type === 'IndexError') return 'The program asked for an entry of a list that is not there. The first entry has number 0.';
+  if (type === 'ModuleNotFoundError' || type === 'ImportError') return 'Python cannot find a package the program imports. Check the spelling in the import line.';
+  if (type === 'ClientNotConnectedException' || type === 'HostNotReachableException' || /ConnectionRefused|TimeoutError|timed out/.test(lines[at]))
+    return 'The program could not reach the robot. For the simulator the address is "127.0.0.1" and the simulation must be running. For the real robot: is it switched on, and is this computer on its cable or in its Wi-Fi?';
+  if (type === 'TcpCommandException') return 'A value given to the robot has the wrong kind or is out of range: ' + esc(text) + '. Put the cursor into the brackets of the command for what it takes.';
+  if (type === 'NiryoRobotException') {
+    for (const [pattern, answer] of REFUSALS) if ((m = text.match(pattern))) return 'The robot refused the command. ' + (typeof answer === 'function' ? answer(m) : answer);
+    return 'The robot refused the command: ' + esc(text.replace(/^Command \w+ KO : /, ''));
+  }
+  if (type === 'KeyboardInterrupt') return '';
+  return '';
+}
+function ended(output) {
+  const text = /\[ended with an error\]/.test(output) ? explain(output) : '';
+  $('explain').hidden = !text;
+  $('explaintext').innerHTML = (errorLine ? `<b>Line ${errorLine}.</b> ` : '') + text;
+}
+
+// ---------------------------------------------------------------- the folder with your programs
+let opened = localStorage.getItem('ned2.filename') || '', askedFiles = false;
+$('progname').value = opened.replace(/\.py$/, '');
+function showFile() {
+  const saved = localStorage.getItem('ned2.saved');
+  $('filename').textContent = !opened ? 'not saved yet' : saved !== code.value ? 'changed since the last save' : 'saved';
+  $('filename').className = opened && saved !== code.value ? 'changed' : '';
+}
+function showFiles(m) {
+  $('programs').innerHTML = '<option value="">Open a program…</option>'
+    + (m.mine.length ? '<optgroup label="Your programs">' + m.mine.map(n => `<option value="m:${esc(n)}">${esc(n)}</option>`).join('') + '</optgroup>' : '')
+    + (m.examples.length ? '<optgroup label="Examples">' + m.examples.map(n => `<option value="e:${esc(n)}">${esc(n)}</option>`).join('') + '</optgroup>' : '')
+    + '<optgroup label="Elsewhere"><option value="@file">a file from another folder…</option><option value="@download">download a copy of this program</option></optgroup>';
+  $('showfolder').title = 'Your programs are in ' + m.folder;
+  $('folder').textContent = m.folder;
+}
+$('programs').onchange = () => {
+  const v = $('programs').value;
+  $('programs').value = '';
+  if (v === '@file') $('file').click();
+  else if (v === '@download') {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([code.value], { type: 'text/x-python' }));
+    a.download = ($('progname').value.trim() || 'my_program').replace(/\.py$/, '') + '.py'; a.click(); URL.revokeObjectURL(a.href);
+  } else if (v) send('file_open', { name: v.slice(2), example: v[0] === 'e' });
+};
+function fileOpened(m) {
+  replaceAll(m.text);
+  opened = m.example ? '' : m.name;
+  $('progname').value = m.name.replace(/\.py$/, '');
+  localStorage.setItem('ned2.filename', opened); localStorage.setItem('ned2.saved', m.example ? '' : m.text);
+  showFile();
+  toast(m.example ? `This is the example ${m.name}. Save it under your own name to keep your changes.` : `Opened ${m.name}. Undo brings the program from before back.`);
+}
+function save() {
+  const wanted = $('progname').value.trim().replace(/\.py$/i, '');
+  if (!wanted) { showTab('program'); $('progname').focus(); return toast('Give your program a name first (the field next to Save), then save again.', true); }
+  send('file_save', { name: wanted, text: code.value, new: wanted + '.py' !== opened });
+}
+function fileSaved(m) {
+  opened = m.name; localStorage.setItem('ned2.filename', opened); localStorage.setItem('ned2.saved', code.value);
+  showFile(); toast(`Saved ${m.name} in ${m.folder}`);
+}
+$('file').onchange = async () => {
+  const f = $('file').files[0];
+  if (!f) return;
+  replaceAll(await f.text()); opened = ''; $('progname').value = f.name.replace(/\.py$/i, '');
+  localStorage.setItem('ned2.filename', ''); showFile(); $('file').value = '';
+};
+$('savefile').onclick = save;
+$('showfolder').onclick = () => send('show_folder');
+$('progname').addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+});
+
+// ---------------------------------------------------------------- positions the arm cannot reach, found before the program runs
+const checked = new Map();          // "PoseObject:0.25,0,…" -> '' (fine), a sentence (not fine) or null (asked, no answer yet)
+let warnings = new Map(), checkTimer = 0;
+const POSITION_IN_CODE = /\b(PoseObject|JointsPosition)\(\s*((?:-?\d*\.?\d+(?:[eE]-?\d+)?\s*,\s*){5}-?\d*\.?\d+(?:[eE]-?\d+)?)\s*\)/g;
+function checkPositions() {
+  const found = new Map(), ask = [];
+  code.value.split('\n').forEach((text, n) => {
+    for (const m of text.matchAll(POSITION_IN_CODE)) {
+      if (inText(text.slice(0, m.index))) continue;
+      const values = m[2].split(',').map(Number), key = m[1] + ':' + values.join();
+      let problem = '';
+      if (m[1] === 'PoseObject') {
+        if (values.slice(0, 3).some(v => Math.abs(v) > 5)) problem = 'This looks like millimetres. Positions are in metres: 250 mm is 0.25.';
+        else if (values.slice(3).some(v => Math.abs(v) > 6.3)) problem = 'This looks like degrees. Angles are in radians: 90° is 1.57, 180° is 3.14.';
+      } else if (values.some(v => Math.abs(v) > 6.3)) problem = 'This looks like degrees. Joint angles are in radians: 90° is 1.57.';
+      if (!problem) {
+        if (!checked.has(key)) { checked.set(key, null); ask.push({ key, kind: m[1], values }); }
+        problem = checked.get(key) || '';
+      }
+      if (problem && !found.has(n + 1)) found.set(n + 1, problem);
+    }
+  });
+  if (ask.length) send('check', { items: ask });
+  warnings = found;
+  const list = [...found.keys()];
+  $('checks').hidden = !list.length;
+  $('checks').innerHTML = list.length ? `<b>Before you run:</b> the arm cannot go to the position in ` + list.map(n =>
+    `<button data-goline="${n}" title="${esc(found.get(n))}">line ${n}</button>`).join(' ') + '. Put the cursor into that line for the reason.' : '';
+  paint();
+}
+function positionsChecked(m) {
+  for (const r of m.results) checked.set(r.key, r.problem);
+  checkPositions();
+}
+function checkSoon() { clearTimeout(checkTimer); checkTimer = setTimeout(checkPositions, 500); }
+$('checks').onclick = e => { const b = e.target.closest('button[data-goline]'); if (b) goToLine(+b.dataset.goline); };
+
+// ---------------------------------------------------------------- recording a program by moving the robot
+let recorded = JSON.parse(localStorage.getItem('ned2.record') || '[]');
+const RECORD = {
+  move: () => `robot.move(${$('poseline').textContent})`,
+  pick: () => `robot.pick(${$('poseline').textContent})`,
+  place: () => `robot.place(${$('poseline').textContent})`,
+  close: () => 'robot.grasp_with_tool()',
+  open: () => 'robot.release_with_tool()',
+  wait: () => 'robot.wait(1.0)',
+};
+const RECORD_TEXT = { move: 'move here', pick: 'pick here', place: 'place here', close: 'close the gripper', open: 'open the gripper', wait: 'wait 1 s' };
+function showRecorded() {
+  localStorage.setItem('ned2.record', JSON.stringify(recorded));
+  $('recsteps').innerHTML = recorded.map(([what, line], n) => `<li><span>${RECORD_TEXT[what]}</span><code>${esc(line)}</code>
+    <button data-recup="${n}" aria-label="Move step ${n + 1} up" ${n ? '' : 'disabled'}>↑</button>
+    <button data-recdel="${n}" aria-label="Remove step ${n + 1}">✕</button></li>`).join('');
+  $('recempty').hidden = recorded.length > 0;
+  $('recmake').disabled = $('recclear').disabled = !recorded.length;
+}
+function recordedProgram() {
+  return `from pyniryo import *\n\nrobot = NiryoRobot("127.0.0.1")       # the simulator. Real robot: "169.254.200.200" (cable) or "10.10.10.10" (its Wi-Fi)\n`
+    + 'robot.calibrate_auto()\nrobot.update_tool()\n\n' + recorded.map(step => step[1]).join('\n')
+    + '\n\nrobot.move_to_home_pose()\nrobot.close_connection()\n';
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.rec) {
+    if (!state) return toast('Not connected to the simulator.', true);
+    recorded.push([d.rec, RECORD[d.rec]()]);
+    if (d.rec === 'pick' || d.rec === 'close') send('gripper', { open: false });      // the simulated gripper does what the step will do
+    if (d.rec === 'place' || d.rec === 'open') send('gripper', { open: true });
+    showRecorded();
+  } else if (d.recdel) { recorded.splice(+d.recdel, 1); showRecorded(); }
+  else if (d.recup) { const n = +d.recup; [recorded[n - 1], recorded[n]] = [recorded[n], recorded[n - 1]]; showRecorded(); }
+});
+$('recclear').onclick = () => { recorded = []; showRecorded(); };
+$('recmake').onclick = () => {
+  replaceAll(recordedProgram()); opened = ''; $('progname').value = ''; localStorage.setItem('ned2.filename', ''); showFile();
+  showTab('program');
+  toast('Your steps are now a program. Put the parts back where they were, then Run. Undo brings the program from before back.');
+};
+showRecorded();
+
 showTab(localStorage.getItem('ned2.tab') || 'robot');
-measure(); paint(); showFile(); help();
+measure(); paint(); showFile(); help(); controls();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { measure(); paint(); });
 window.addEventListener('resize', scrolled);
 connect();
