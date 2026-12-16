@@ -28,7 +28,7 @@ def main():
     robot.update_tool()
     sim("SIM_CLEAR_SHEET")
     sim("SIM_PUT_PART", 1, 0.4, 0.6, 0.3)
-    robot.move(PoseObject(0.16, 0.0, 0.35, 0.0, 1.57, 0.0))
+    robot.move(PoseObject(0.18, -0.05, 0.32, 0.0, 1.57, 0.0))
     picture = robot.get_img_compressed()
     print(f"1 connected, moved, camera picture of {len(picture)} bytes")
     found, shape, color = robot.vision_pick("W1")

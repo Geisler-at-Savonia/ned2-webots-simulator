@@ -190,7 +190,7 @@
   #filename { font-size: 12.5px; color: var(--soft); }
   #filename b { color: var(--ink); font-weight: 600; }
   #filename.changed::after { content: " · changed since the last save"; color: var(--amber); }
-  #editor { position: relative; display: flex; height: clamp(340px, 62vh, 680px); border: 1px solid var(--line);
+  #editor { position: relative; display: flex; height: clamp(300px, calc(100vh - 430px), 680px); border: 1px solid var(--line);
             border-radius: 10px; background: var(--field); font: 13px/20px var(--mono); }
   #editor:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
   #gutter { width: 44px; overflow: hidden; border-right: 1px solid var(--line); background: var(--paper);
@@ -219,6 +219,7 @@
   #suggest div b { font: 600 12.5px var(--mono); }
   #suggest div span { color: var(--soft); overflow: hidden; text-overflow: ellipsis; margin-left: auto; }
   #suggest div.sel { background: var(--blue-soft); }
+  #result { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; } #result .row { margin: 0; }
   #side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--card); }
   .box h3 { margin-top: 0; }
@@ -500,6 +501,13 @@
           </div>
           <div id="suggest" hidden></div>
         </div>
+        <div id="result">
+          <div class="box explain" id="explain" hidden><h3>What went wrong</h3><div id="explaintext"></div></div>
+          <div class="row"><h3 style="margin:0">Output of your program</h3>
+            <button id="goerr" class="push danger">Go to the line with the error</button></div>
+          <pre id="out" aria-live="polite">Nothing has run yet.</pre>
+          <p class="hint" id="now" style="margin:0"></p>
+        </div>
         <p class="hint">Type <code>robot.</code> to see what the robot can do. <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>Enter</kbd> or <kbd>Tab</kbd>
           takes it, <kbd>Esc</kbd> closes the list, <kbd>Ctrl</kbd>+<kbd>Space</kbd> opens it. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs,
           <kbd>Ctrl</kbd>+<kbd>S</kbd> saves (Mac: <kbd>Cmd</kbd>). A name underlined in red is one the robot does not know;
@@ -507,13 +515,8 @@
       </div>
       <div id="side">
         <div id="v3program"></div>
-        <div class="box"><h3>Help for the command at the cursor</h3><div id="help"></div></div>
-        <div class="box explain" id="explain" hidden><h3>What went wrong</h3><div id="explaintext"></div></div>
-        <div class="row"><h3 style="margin:0">Output of your program</h3>
-          <button id="goerr" class="push danger">Go to the line with the error</button></div>
-        <pre id="out" aria-live="polite">Nothing has run yet.</pre>
         <div class="box" id="valuesbox" hidden><h3 id="valuestitle">Values</h3><table id="values"></table></div>
-        <p class="hint" id="now" style="margin:0"></p>
+        <div class="box"><h3>Help for the command at the cursor</h3><div id="help"></div></div>
       </div>
     </div>
     <p class="hint">Save keeps your program in the folder <code id="folder">Ned2 programs</code> on this computer.
