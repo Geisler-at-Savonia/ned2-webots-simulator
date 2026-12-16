@@ -1,0 +1,12 @@
+{"sheets": [],
+"belts": [
+  {"n": 1, "x": 0.24, "y": 0.3, "turn": 180, "sensor": 0.12, "markers": true}
+ ],
+"parts": [
+  {"n": 1, "x": -0.22, "y": -0.15, "turn": 0, "colour": "red", "shape": "square"},
+  {"n": 2, "x": -0.22, "y": -0.1, "turn": 0, "colour": "green", "shape": "circle"},
+  {"n": 3, "x": -0.22, "y": -0.05, "turn": 0, "colour": "blue", "shape": "square"},
+  {"n": 4, "x": -0.22, "y": 0, "turn": 0, "colour": "red", "shape": "circle"},
+  {"n": 5, "x": -0.22, "y": 0.05, "turn": 0, "colour": "green", "shape": "square"},
+  {"n": 6, "x": -0.22, "y": 0.1, "turn": 0, "colour": "blue", "shape": "circle"}
+ ]}

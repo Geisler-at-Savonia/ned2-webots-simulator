@@ -8,6 +8,7 @@ as the real robot, so a student's program runs here and on the Ned2 with only th
 controllerArgs of the robot in Webots:  --port 40001   --everyone (accept other computers as well)
 """
 import sys
+import traceback
 from math import cos, pi, sin, tan
 
 try:
@@ -20,26 +21,25 @@ except ImportError:
 
 import kinematics as arm
 from controller import Keyboard, Supervisor
-from conveyor import Conveyor
+from conveyor import PINS, Conveyor
 from mirror import Mirror
 from network import Server
 from panel import Panel, address
+from scene import Scene
 from niryo_vision.enums import ObjectColor, ObjectShape
 from niryo_vision.image_processing import MarkersNotFoundError, NoShapeFoundError, detect_object, post_process
 
 HOME = [0.0, 0.5, -1.25, 0.0, 0.0, 0.0]
-PART_NUMBERS = range(1, 7)
 OPEN, CLOSED = 0.0100, -0.0100          # finger positions in metres
-LYING = 0.006                           # height of a part's middle on the table
 FINGER_SPEED = 0.02                     # m/s
 GRIP_FORCE = 6.0                        # newton
 HELP = """Click into the 3D view, then use these keys:
-  1 to 6   put this part on the sheet, at a random place
-  0        take all parts off the sheet
+  1 to 9   put this part on the first sheet, at a random place
+  0        take all parts off the sheets
   G        put the last part between the jaws (gripper down at the table)
-  S        push the sheet a few millimetres, as if somebody bumped it; press again to put it back
+  S        push the first sheet a few millimetres, as if somebody bumped it; press again to put it back
   P        open the control panel in the web browser
-  B        put the next part on the start of the conveyor belt (in the world with a conveyor)"""
+  B        put the next part on the start of the conveyor belt, when there is one"""
 
 
 class RobotError(Exception):
@@ -67,7 +67,8 @@ class Ned2(Supervisor):
         self.keys.enable(self.dt * 4)
         self.random = np.random.default_rng()
         self.last_part = 1
-        self.sheet_pushed = None                    # its place before somebody pushed it
+        self.sheets_pushed = {}                     # sheet number: its place before somebody pushed it
+        self.taught = {}                            # workspace name: where it was taught, ("sheet", 1) or ("belt", 1)
 
         self.speed = 100
         self.tcp = arm.matrix(*arm.GRIPPER_TCP)
@@ -82,23 +83,25 @@ class Ned2(Supervisor):
         self.analog = {"AI1": 0.0, "AI2": 0.0, "AO1": 0.0, "AO2": 0.0}
         self.poses, self.trajectories, self.workspaces, self.frames = {}, {}, {}, {}
 
-        self.conveyor = None
+        self.belts = {}
         self.mirror = Mirror()
         self.step(self.dt)
         self.goal = np.array([sensor.getValue() for sensor in self.sensors])
-        self.teach_sheet()
+        self.scene = Scene(self)
+        self.teach_all()
         self.follow([self.goal, HOME])
         self.move_fingers(OPEN)
-        self.parts_at_start = {n: self.part_place(n) for n in PART_NUMBERS if self.getFromDef(f"PART_{n}")}
-        self.conveyor = Conveyor(self)
+        self.table_changed()
         self.commands = {name[4:].upper(): getattr(self, name) for name in dir(self) if name.startswith("cmd_")}
 
     # ------------------------------------------------------------------ time and movement
     def tick(self):
         if self.step(self.dt) == -1:
             sys.exit(0)
-        if self.conveyor:
-            self.conveyor.step()
+        if self.belts:
+            spots, tool = self.part_spots(), self.tool_place()
+            for belt in self.belts.values():
+                belt.step(spots, tool)
         real = self.mirror.latest()
         if real:                            # following a real robot: show its joint angles
             self.goal = np.clip(real, [low for low, _ in arm.LIMITS], [high for _, high in arm.LIMITS])
@@ -333,23 +336,49 @@ class Ned2(Supervisor):
         self.frames[name] = {"matrix": self.frame_from_points(points[0], points[3], points[1]), "text": "",
                              "workspace": True}
 
-    def sheet_markers(self):
-        """Where the four markers really are, seen from the robot's base. None in a world without a sheet."""
-        sheet = self.getFromDef("SHEET")
-        if sheet is None:
-            return None
-        # Marker centres, measured in the picture of the sheet (metres from its middle)
-        corners = [(0.08724, 0.08726), (0.08725, -0.08702), (-0.08701, -0.08702), (-0.08701, 0.08726)]
-        turn, at = np.array(sheet.getOrientation()).reshape(3, 3), np.array(sheet.getPosition())
-        base, spot = np.array(self.getSelf().getOrientation()).reshape(3, 3), np.array(self.getSelf().getPosition())
-        points = [base.T @ (turn @ np.array([x, y, 0]) + at - spot) for x, y in corners]
-        return [np.array([p[0], p[1], 0.0]) for p in points]
+    def first_sheet(self):
+        if not self.scene.nodes["sheet"]:
+            raise RobotError("There is no sheet on the table.")
+        return min(self.scene.nodes["sheet"])
 
-    def teach_sheet(self, name="W1"):
-        """Save the four markers as a workspace, as if somebody had shown them to the robot."""
-        points = self.sheet_markers()
-        if points:
-            self.save_workspace(name, points)
+    def teach(self, kind, n, name=None, points=None):
+        """Save the four markers of a sheet or of a conveyor as its workspace. Without `points` the simulator takes their
+        true places, as if somebody had touched them perfectly. A new name replaces the old one."""
+        scene = self.scene
+        if name and name != scene.name(kind, n):
+            self.check_name(kind, n, name)
+            scene.names.pop((kind, n), None)
+            if name != scene.name(kind, n):
+                scene.names[kind, n] = name
+        name = scene.name(kind, n)
+        for old in [old for old, target in self.taught.items() if target == (kind, n) and old != name]:
+            self.forget_workspace(old)
+        self.save_workspace(name, points or scene.markers(kind, n))
+        self.taught[name] = (kind, n)
+        if kind == "sheet":
+            self.sheets_pushed.pop(n, None)
+
+    def check_name(self, kind, n, name):
+        """Raise an error when this sheet or conveyor can't have this name for its workspace."""
+        scene = self.scene
+        if name in [scene.name(*other) for other in scene.targets() if other != (kind, n)]:
+            raise RobotError(f"Another object on the table has the workspace {name} already. Choose another name.")
+        if name in (f"{letter}{k}" for letter in "WC" for k in range(1, 5)) and name != f"{'W' if kind == 'sheet' else 'C'}{n}":
+            raise RobotError(f"{name} is the usual name of another object. Choose another name.")
+
+    def teach_all(self):
+        for target in self.scene.targets():
+            self.teach(*target)
+
+    def forget_workspace(self, name):
+        for known in (self.workspaces, self.frames, self.taught):
+            known.pop(name, None)
+
+    def workspace_error(self, name):
+        """How far the workspace is from the nearest four markers on the table, in mm (the worst marker), or None."""
+        points = np.array(self.workspaces[name])
+        far = [np.linalg.norm(points - np.array(self.scene.markers(*target)), axis=1).max() for target in self.scene.targets()]
+        return round(float(min(far)) * 1000, 1) if far and min(far) < 0.10 else None
 
     def workspace(self, name):
         if name not in self.workspaces:
@@ -380,79 +409,156 @@ class Ned2(Supervisor):
     def look_for(self, name, shape, color):
         p = self.workspace(name)
         ratio = np.linalg.norm(p[1] - p[0]) / np.linalg.norm(p[3] - p[0])
+        picture = self.picture()
+        seen = [self.scene.name(*target) for target, count in self.markers_in_view().items() if count]
+        if len(seen) > 1:                   # Niryo's image processing takes any markers it finds, see niryo_vision/markers.py
+            self.say(f"Camera: markers of {' and '.join(seen)} are in the picture, and the image processing mixes them up. "
+                     "Look from a place where the camera sees one workspace only.")
         try:
-            found = detect_object(self.picture(), ObjectColor[color], ObjectShape[shape], ratio)
+            found = detect_object(picture, ObjectColor[color], ObjectShape[shape], ratio)
         except MarkersNotFoundError:
-            print("Camera: not all four markers of the sheet are visible.")
+            self.say("Camera: not all four markers of the workspace are visible.")
         except NoShapeFoundError:
-            print(f"Camera: the sheet is visible, but no part fits (shape {shape}, color {color}).")
+            self.say(f"Camera: the workspace is visible, but no part fits (shape {shape}, color {color}).")
         else:
             return found
         return None
+
+    def say(self, text):
+        """For the person at the computer: in Webots' console, and in the panel while a program runs there."""
+        print(text)
+        if self.panel:
+            self.panel.hint(text)
+
+    def camera_place(self, joints=None):
+        """Where the camera is, seen from the base (4 x 4; it looks along its x axis), now or for other joint angles."""
+        node, now = self.getFromDevice(self.camera._tag), np.eye(4)
+        now[:3, :3] = self.scene.base.T @ np.array(node.getOrientation()).reshape(3, 3)
+        now[:3, 3] = self.scene.base.T @ (np.array(node.getPosition()) - self.scene.spot)
+        if joints is None:
+            return now
+        hand = lambda q: arm.forward([*q[:5], 0.0], np.eye(4))      # the camera sits on the wrist, in front of joint 6
+        return hand(joints) @ np.linalg.inv(hand(self.joints())) @ now
+
+    def markers_in_view(self, place=None, edge=0):
+        """("sheet", 1) or ("belt", 1): how many of its markers are in the camera's picture, at least `edge` pixels from its border."""
+        back = np.linalg.inv(self.camera_place() if place is None else place)
+        half_width, half_height = self.camera.getWidth() / 2, self.camera.getHeight() / 2
+        scale, seen = half_width / tan(self.camera.getFov() / 2), {}
+        for target in self.scene.targets():
+            points = [(back @ [*marker, 1.0])[:3] for marker in self.scene.markers(*target)]
+            seen[target] = sum(bool(x > 0.01 and abs(y / x) * scale < half_width - edge and abs(z / x) * scale < half_height - edge)
+                               for x, y, z in points)
+        return seen
+
+    def view_of(self, target):
+        """Joint angles from which the camera sees all four of these markers and none of the others, or None."""
+        x, y, z = np.mean(self.scene.markers(*target), axis=0)
+        far, way = np.hypot(x, y), np.arctan2(y, x)
+        tries = sorted(((back, side, z + height) for back in (0.04, 0.08, 0.12, 0.16, 0.20) for side in (0.0, 0.05, -0.05, 0.10, -0.10)
+                        for height in (0.35, 0.30, 0.25, 0.22)),
+                       key=lambda t: abs(t[0] - 0.12) + abs(t[1]) + abs(t[2] - z - 0.35))
+        for back, side, height in tries:
+            at = np.array([[cos(way), -sin(way)], [sin(way), cos(way)]]) @ [far - back, side]
+            q = arm.inverse(arm.matrix(*at, height, 0.0, 1.5708, way), self.goal, self.tcp)
+            if q is None:
+                continue
+            place = self.camera_place(q)
+            if self.markers_in_view(place, 25)[target] == 4 and not any(
+                    count for other, count in self.markers_in_view(place, -15).items() if other != target):
+                return q
+        return None
+
+    def target(self, kind, n):
+        """Check that there is such an object with markers on the table."""
+        if (kind, self.scene.number(kind, n)) not in self.scene.targets():
+            raise RobotError(f"Conveyor {n} has no markers. Clip them on first.")
+        return kind, n
+
+    def look_at(self, kind, n):
+        """Move the arm to where the camera sees these four markers and no others. Returns the pose."""
+        joints = self.view_of(self.target(kind, n))
+        if joints is None:
+            raise RobotError(f"Found no place from which the camera sees all four markers of {self.scene.name(kind, n)} and no others. "
+                             "Move the workspaces further apart, or this one closer to the robot.")
+        self.go(joints)
+        try:
+            detect_object(self.picture(), ObjectColor.ANY, ObjectShape.ANY, 1.0)
+        except MarkersNotFoundError:
+            raise RobotError(f"The camera can't find all four markers of {self.scene.name(kind, n)}. Is a part lying on one of them?") from None
+        except NoShapeFoundError:
+            pass
+        return arm.pose(arm.forward(joints, self.tcp))
 
     def part_on_sheet(self, name, height, shape, color):
         found = self.look_for(name, shape, color)
         return found, found and self.spot_on_sheet(name, height, found.x, found.y, found.yaw)
 
-    # ------------------------------------------------------------------ parts, moved by the "hand" of the user
-    def part_place(self, n):
-        node = self.getFromDef(f"PART_{n}")
-        return node.getField("translation").getSFVec3f(), node.getField("rotation").getSFRotation()
+    # ------------------------------------------------------------------ the table, changed by the "hand" of the user
+    def table_changed(self):
+        """Something was added, moved or removed: see scene.py."""
+        belts = self.scene.nodes["belt"]
+        self.belts = {n: self.belts[n] if n in self.belts and self.belts[n].node is node else Conveyor(self, n)
+                      for n, node in belts.items()}
+        for belt in self.belts.values():
+            belt.moved()
+        for n, pin in PINS.items():
+            if n not in belts:
+                self.inputs[pin] = False            # nothing is connected there
+        targets = self.scene.targets()
+        for name in [name for name, target in self.taught.items() if target not in targets]:
+            self.forget_workspace(name)
 
-    def put_part(self, n, x, y, z, turn):
-        node = self.getFromDef(f"PART_{n}")
-        base = np.array(self.getSelf().getOrientation()).reshape(3, 3)
-        at = base @ [x, y, z] + self.getSelf().getPosition()
-        node.getField("translation").setSFVec3f([float(v) for v in at])
-        node.getField("rotation").setSFRotation([0, 0, 1, float(turn)])
-        node.resetPhysics()
+    def part_spots(self):
+        return {n: np.array(node.getPosition()) for n, node in self.scene.nodes["part"].items()}
+
+    def next_part(self):
+        """The part after the last one, leaving out parts that lie on a belt."""
+        on_belt = {n for belt in self.belts.values() for n, _, _ in belt.parts_on_belt(self.part_spots())}
+        free = [n for n in sorted(self.scene.nodes["part"]) if n not in on_belt]
+        if not free:
+            raise RobotError("There is no other part. Add one, or take one from the belt.")
+        return next((n for n in free if n > self.last_part), free[0])
+
+    def put_part(self, n, x, y, turn):
+        self.scene.put("part", self.scene.number("part", n), x, y, np.degrees(turn))
         self.last_part = n
 
     def clear_sheet(self):
-        """Park all parts in a row on the table, away from the sheet."""
-        steps = [0.05 * n for n in range(len(self.parts_at_start))]
-        rows = [[(0.10 + d, y) for d in steps] for y in (0.22, -0.22, 0.34, -0.34)] + [[(-0.22, d - 0.125) for d in steps]]
-        markers = self.sheet_markers()
-        middle = np.mean(markers, axis=0)[:2] if markers else np.array([9.0, 9.0])
-        belt = self.conveyor.footprint() if self.conveyor and self.conveyor.exists else None
-        if belt:                            # the belt lies along x: stay away from its strip of the table
-            rows = [row for row in rows if all(abs(y - belt[0][1]) > 0.14 or abs(x - belt[0][0]) > belt[1] + 0.03
-                                               for x, y in row)]
-        row = next((row for row in rows if all(np.hypot(*np.subtract(spot, middle)) > 0.17 for spot in row)), rows[0])
-        for n, (x, y) in zip(self.parts_at_start, row):
-            self.put_part(n, x, y, LYING, 0)
-        self.last_part = 1
+        """Park all parts in a row on the table, away from sheets and belts."""
+        parts = sorted(self.scene.nodes["part"])
+        for n, spot in zip(parts, self.scene.free_spots(len(parts), parts)):
+            self.put_part(n, *spot, 0.0)
+        self.last_part = parts[0] if parts else 1
 
-    def part_at_random(self, n):
-        p = self.sheet_markers()
-        others = [self.part_place(other)[0][:2] for other in self.parts_at_start if other != n]
+    def part_at_random(self, n, sheet=None):
+        p = self.scene.markers("sheet", sheet or self.first_sheet())
+        others = [self.scene.place("part", other)[:2] for other in self.scene.nodes["part"] if other != n]
         for _ in range(200):
             x, y = self.random.uniform(0.15, 0.85, 2)
             at = p[0] + x * (p[1] - p[0]) + y * (p[3] - p[0])
             if all(np.hypot(*np.subtract(at[:2], other)) > 0.05 for other in others):
                 break
-        self.put_part(n, at[0], at[1], LYING, self.random.uniform(-pi, pi))
+        self.put_part(n, at[0], at[1], self.random.uniform(-pi, pi))
 
     def part_between_jaws(self, n):
         at = arm.pose(arm.forward(self.joints(), self.tcp))
-        if at[2] > 0.02 or self.finger_positions().min() < 0.005:
-            print("The gripper must be open and down at the table before the part can go between the jaws.")
-            return
-        self.put_part(n, at[0], at[1], LYING, at[5])
+        if at[2] > self.scene.surface(*at[:2]) + 0.02 or self.finger_positions().min() < 0.005:
+            raise RobotError("Open the gripper and move it down first, to less than 2 cm above the table, sheet or belt.")
+        self.put_part(n, at[0], at[1], at[5])
 
-    def push_sheet(self):
-        """The robot does not notice this: its workspace W1 stays where it was taught."""
-        place = self.getFromDef("SHEET").getField("translation")
-        if self.sheet_pushed:
-            x, y, z = self.sheet_pushed
-            self.sheet_pushed = None
+    def push_sheet(self, n=None):
+        """The robot does not notice this: its workspace stays where it was taught."""
+        n = n or self.first_sheet()
+        back = self.sheets_pushed.pop(n, None)
+        if back:
+            self.scene.put("sheet", n, *back)
         else:
-            self.sheet_pushed = place.getSFVec3f()
+            x, y, _, turn = self.scene.place("sheet", n)
             direction, length = self.random.uniform(-pi, pi), self.random.uniform(0.006, 0.012)
-            x, y, z = self.sheet_pushed
-            x, y = x + length * cos(direction), y + length * sin(direction)
-        place.setSFVec3f([float(x), float(y), float(z)])
-        print("The sheet is back in its place." if self.sheet_pushed is None else "Somebody pushed the sheet.")
+            self.scene.put("sheet", n, x + length * cos(direction), y + length * sin(direction), turn)
+            self.sheets_pushed[n] = (x, y, turn)
+        print("The sheet is back in its place." if back else "Somebody pushed the sheet.")
 
     def read_keys(self):
         key = self.keys.getKey()
@@ -461,23 +567,27 @@ class Ned2(Supervisor):
             return
         self.held_key = key
         if key & Keyboard.KEY and chr(key & Keyboard.KEY) in "0123456789GSBP" and key < 128:
-            name = chr(key)
-            if name == "0":
-                self.clear_sheet()
-            elif name == "G":
-                self.part_between_jaws(self.last_part)
-            elif name == "S":
-                self.push_sheet()
-            elif name == "P":
-                import webbrowser
-                webbrowser.open(address(self.getName()))
-            elif name == "B":
-                try:
-                    self.conveyor.put_part(self.last_part % len(self.parts_at_start) + 1)
-                except RobotError as error:
-                    print(error)
-            elif int(name) in self.parts_at_start:
-                self.part_at_random(int(name))
+            try:
+                self.key_pressed(chr(key))
+            except RobotError as error:
+                print(error)
+
+    def key_pressed(self, name):
+        if name == "0":
+            self.clear_sheet()
+        elif name == "G":
+            self.part_between_jaws(self.last_part)
+        elif name == "S":
+            self.push_sheet()
+        elif name == "P":
+            import webbrowser
+            webbrowser.open(address(self.getName()))
+        elif name == "B":
+            if not self.belts:
+                raise RobotError("There is no conveyor belt on the table. Add one in the control panel, under Table.")
+            self.belts[min(self.belts)].put_part(self.next_part())
+        else:
+            self.part_at_random(self.scene.number("part", int(name)))
 
     # ------------------------------------------------------------------ the robot's commands
     def cmd_handshake(self, version):
@@ -760,30 +870,40 @@ class Ned2(Supervisor):
         names = [f"Stepper Axis {n}" for n in (1, 2, 3)] + [f"Servo Axis {n}" for n in (4, 5, 6)]
         return [40.0, "ned2", True, "''", False, False, names, ["simulated"] * 6, [35] * 6, [12.0] * 6, [0] * 6]
 
+    def belt(self, conveyor_id):
+        """A belt the program has activated, by its ID."""
+        n = {"ID_1": 1, "-1": 1, "ID_2": 2, "-2": 2}.get(str(conveyor_id))
+        if not self.belts:
+            raise RobotError("There is no conveyor belt on the table. Add one in the control panel, under Table.")
+        if n not in self.belts or not self.belts[n].connected:
+            raise RobotError("The conveyor is not activated. Call robot.set_conveyor() first and use the ID it returns.")
+        return self.belts[n]
+
     def cmd_get_connected_conveyors_id(self):
-        return [["ID_1"] if self.conveyor.connected else []]
+        return [[f"ID_{n}" for n, belt in sorted(self.belts.items()) if belt.connected]]
 
     def cmd_set_conveyor(self):
-        if not self.conveyor.exists or self.conveyor.connected:
+        new = [n for n, belt in sorted(self.belts.items()) if not belt.connected]
+        if not new:
             return ["NONE"]                 # PyNiryo then asks for the conveyors that are already known
-        self.conveyor.connected = True
-        return ["ID_1"]
+        self.belts[new[0]].connected = True
+        return [f"ID_{new[0]}"]
 
     def cmd_unset_conveyor(self, conveyor_id):
-        self.conveyor.running = self.conveyor.connected = False
+        belt = self.belt(conveyor_id)
+        belt.running = belt.connected = False
 
     def cmd_control_conveyor(self, conveyor_id, on, speed, direction):
-        if str(conveyor_id) not in ("ID_1", "-1"):
-            raise RobotError(f"There is no conveyor {conveyor_id}. The simulator has one: ConveyorID.ID_1.")
-        self.conveyor.control(on in (True, "TRUE", "True", 1), speed, -1 if str(direction) in ("BACKWARD", "-1") else 1)
+        self.belt(conveyor_id).control(on in (True, "TRUE", "True", 1), speed, -1 if str(direction) in ("BACKWARD", "-1") else 1)
 
     def cmd_get_conveyors_feedback(self):
-        c = self.conveyor
-        return [{"conveyor_id": "ID_1", "direction": c.direction, "connection_state": True, "running": c.running,
-                 "speed": c.speed}] if c.connected else []
+        return [{"conveyor_id": f"ID_{n}", "direction": belt.direction, "connection_state": True, "running": belt.running,
+                 "speed": belt.speed} for n, belt in sorted(self.belts.items()) if belt.connected]
 
-    def cmd_sim_put_part_on_belt(self, n):
-        self.conveyor.put_part(int(n))
+    def cmd_sim_put_part_on_belt(self, n, belt=1):
+        if int(belt) not in self.belts:
+            raise RobotError("There is no such conveyor belt on the table.")
+        self.belts[int(belt)].put_part(int(n))
 
     # camera and sheet
     def cmd_get_image_compressed(self):
@@ -843,7 +963,7 @@ class Ned2(Supervisor):
 
     def cmd_delete_workspace(self, name):
         self.workspace(name)
-        del self.workspaces[name], self.frames[name]
+        self.forget_workspace(name)
 
     def cmd_get_workspace_ratio(self, name):
         p = self.workspace(name)
@@ -911,26 +1031,37 @@ class Ned2(Supervisor):
     cmd_activate_electromagnet = cmd_deactivate_electromagnet = no_other_tool
 
     # only in the simulator: what the keys do, for test programs
-    def cmd_sim_put_part(self, n, x, y, turn=0.0):
-        p = self.sheet_markers()
+    def cmd_sim_put_part(self, n, x, y, turn=0.0, sheet=1):
+        p = self.scene.markers("sheet", sheet)
         at = p[0] + x * (p[1] - p[0]) + y * (p[3] - p[0])
-        self.put_part(n, at[0], at[1], LYING, turn)
+        self.put_part(n, at[0], at[1], turn)
 
     def cmd_sim_clear_sheet(self):
         self.clear_sheet()
 
     def cmd_sim_push_sheet(self):
-        before = self.getFromDef("SHEET").getField("translation").getSFVec3f()
-        self.push_sheet()
-        after = self.getFromDef("SHEET").getField("translation").getSFVec3f()
+        n = self.first_sheet()
+        before = self.scene.place("sheet", n)
+        self.push_sheet(n)
+        after = self.scene.place("sheet", n)
         return [after[0] - before[0], after[1] - before[1]]
 
     def cmd_sim_part_between_jaws(self, n):
         self.part_between_jaws(n)
 
     def cmd_sim_parts(self):
-        return [{str(n): [*map(float, (*self.part_place(n)[0], self.part_place(n)[1][3] * self.part_place(n)[1][2]))]
-                 for n in self.parts_at_start}]
+        return [{str(n): [*place[:3], float(np.radians(place[3]))]
+                 for n in self.scene.nodes["part"] for place in [self.scene.place("part", n)]}]
+
+    def cmd_sim_look_at_sheet(self, n, kind="sheet"):
+        return [self.look_at(kind, n), {self.scene.name(*target): count for target, count in self.markers_in_view().items()}]
+
+    def cmd_sim_layout(self, layout=None):
+        """The layout of the table; with a layout: make the table look like that and teach the sheets."""
+        if layout:
+            self.scene.load(layout)
+            self.teach_all()
+        return [self.scene.layout()]
 
     # ------------------------------------------------------------------ answering
     def answer(self, request):
@@ -949,6 +1080,9 @@ class Ned2(Supervisor):
         except (TypeError, ValueError, KeyError, IndexError) as error:
             print(f"{name}: wrong or missing values ({error!r})")
             reply.update(status="KO", message=f"Wrong or missing values for {name}: {error}")
+        except Exception as error:          # a fault in the simulator itself must not end the simulation
+            traceback.print_exc()
+            reply.update(status="KO", message=f"The simulator has a fault in {name}: {error!r}")
         return reply, payload
 
 

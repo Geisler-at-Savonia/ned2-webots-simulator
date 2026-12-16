@@ -22,7 +22,15 @@
   #tabs button.sel { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: var(--shadow); }
   main section { display: none; }
   body[data-tab=robot] section[data-tab=robot], body[data-tab=workspace] section[data-tab=workspace],
-  body[data-tab=program] section[data-tab=program] { display: block; }
+  body[data-tab=program] section[data-tab=program], body[data-tab=real] section[data-tab=real] { display: block; }
+  ol.plain { margin: 0; padding-left: 22px; } ol.plain li, #realchecks li { padding: 2px 0; }
+  #realrows td { padding: 6px 8px 6px 0; border-top: 1px solid var(--line); vertical-align: top; } #realrows tr:first-child td { border-top: 0; }
+  #realrows td.how { width: 46%; } #realrows td.do button { min-height: 28px; padding: 2px 9px; } #realrows .corner { width: 30px; padding: 0; }
+  #realchecks { list-style: none; margin: 0 0 10px; padding: 0; } #realchecks li::before { display: inline-block; width: 22px; font-weight: 700; }
+  #realchecks li.yes::before { content: "✓"; color: var(--green); } #realchecks li.no::before { content: "✗"; color: var(--red); } #realchecks li.maybe::before { content: "!"; color: var(--amber); }
+  #realchecks button { min-height: 26px; padding: 1px 9px; margin-left: 6px; }
+  #realtouch { margin: 10px 0; border-color: var(--blue); } #realtext.bad { color: var(--red); } .chip.yes::before { content: "✓"; color: var(--green); font-weight: 700; } .chip.no::before { content: "!"; color: var(--amber); font-weight: 700; }
+  #status.real { background: var(--red-soft); color: var(--red); font-weight: 600; }
   #link { font-size: 12.5px; color: var(--soft); display: flex; align-items: center; gap: 6px; margin-left: auto; }
   #link i { width: 9px; height: 9px; border-radius: 50%; background: #b9bec7; display: inline-block; }
   #link.on i { background: var(--green); box-shadow: 0 0 0 3px rgba(27,127,59,.15); }
@@ -80,6 +88,8 @@
               overflow-wrap: anywhere; user-select: all; }
   #banner { display: none; margin: 14px auto 0; padding: 9px 12px; border-radius: 10px; background: var(--red-soft);
             border: 1px solid #f3b7b1; color: #7a1c15; max-width: 1284px; width: calc(100% - 36px); }
+  #gone { display: none; margin: 14px auto 0; padding: 9px 12px; border-radius: 10px; background: var(--blue-soft); max-width: 1284px; width: calc(100% - 36px); }
+  #gone.show { display: block; }
   #banner.show { display: flex; gap: 10px; align-items: center; }
   #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #1d2027; color: #fff;
            padding: 9px 14px; border-radius: 10px; max-width: min(92vw, 720px); display: none; z-index: 9;
@@ -95,6 +105,63 @@
   .dot { width: 14px; height: 14px; display: inline-block; vertical-align: -2px; }
   details > summary { cursor: pointer; font-weight: 650; font-size: 14.5px; border-radius: 6px; }
   details[open] > summary { margin-bottom: 10px; }
+
+  /* the table tab */
+  #planwork { display: grid; grid-template-columns: 92px minmax(0, 1fr) 320px; gap: 14px; margin: 12px 0; align-items: start; }
+  @media (max-width: 980px) { #planwork { grid-template-columns: 92px minmax(0, 1fr); } #thing { grid-column: 1 / -1; } }
+  #shelf { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #shelf button { grid-column: 1 / -1; touch-action: none; cursor: grab; padding: 6px; font-size: 12.5px; user-select: none; -webkit-user-select: none; }
+  #shelf button.small { grid-column: auto; } #shelf svg { display: block; width: 100%; max-height: 62px; margin: 0 auto 2px; pointer-events: none; }
+  #shelf button.small svg { width: 24px; margin: 0 auto; }
+  #plan { display: block; width: 100%; max-height: 74vh; touch-action: none; border-radius: 10px; background: var(--paper); outline: 0; }
+  #plan:focus-visible { box-shadow: 0 0 0 2px var(--blue); }
+  #planfoot { display: flex; justify-content: space-between; font-size: 12.5px; min-height: 20px; margin-top: 4px; gap: 12px; }
+  #planmsg { color: var(--red); font-weight: 600; } #where { color: var(--soft); font-variant-numeric: tabular-nums; margin-left: auto; }
+  #thing h2 { margin-bottom: 8px; } #thing h3 { margin-top: 14px; } #thing label { white-space: nowrap; color: var(--soft); } #thing input.num { width: 62px; }
+  .part svg { display: block; margin: 0 auto; }
+  p.amber, b.amber { color: var(--amber); } .good { color: var(--green); }
+  #lessonsbutton { margin-left: auto; } #lessonsbutton + #link { margin-left: 0; }
+  #invite { display: flex; gap: 10px; align-items: center; margin: 14px auto 0; padding: 9px 12px; border-radius: 10px; background: var(--blue-soft); max-width: 1284px; width: calc(100% - 36px); }
+  #invite[hidden], #ring[hidden], #coach[hidden], #lessons[hidden] { display: none; }
+  #lessons { position: fixed; z-index: 30; right: 18px; top: 58px; width: min(480px, calc(100vw - 36px)); max-height: calc(100vh - 80px); overflow: auto; box-shadow: 0 12px 40px rgba(20, 26, 40, .28); background: var(--card); }
+  #lessonlist { list-style: none; margin: 8px 0 12px; padding: 0; } #lessonlist li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); } #lessonlist li div { flex: 1; } #lessonlist li button { min-width: 64px; }
+  #ring { position: fixed; z-index: 40; pointer-events: none; border: 3px solid var(--blue); border-radius: 12px; box-shadow: 0 0 0 9999px rgba(20, 26, 40, .34); transition: left .18s, top .18s, width .18s, height .18s; animation: ring 1.4s ease-in-out infinite; }
+  @keyframes ring { 50% { border-color: #8fb0ff; } }
+  #coach { position: fixed; z-index: 41; width: min(340px, calc(100vw - 20px)); box-shadow: 0 12px 40px rgba(20, 26, 40, .35); background: var(--card); }
+  #coach p { margin: 4px 0 10px; font-size: 14px; line-height: 1.45; } #coach .steps { color: var(--soft); font-size: 12px; } #coach .row { margin-top: 0; }
+  @media (prefers-reduced-motion: reduce) { #ring { animation: none; transition: none; } }
+  #closeup { display: flex; gap: 8px; justify-content: center; } #closeup svg { height: 190px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  #touchtip circle { fill: #c62828; } #touchtip path { stroke: #c62828; stroke-width: .7; fill: none; } #touchheight { fill: #c62828; }
+  #touchpad { display: grid; gap: 6px; margin: 10px auto; width: 250px; grid-template: ". up . zup" 38px "left . right ." 38px ". down . zdown" 38px / 1fr 1fr 1fr 1.2fr; }
+  #touchpad button { touch-action: none; user-select: none; -webkit-user-select: none; font-weight: 650; padding: 0; } #touchpad button.held { background: var(--blue); color: #fff; }
+  svg .number { fill: #5e6675; stroke: #fff; stroke-width: 2; } svg .number.next { fill: #2456e6; } svg .number.done { fill: #1b7f3b; }
+  svg .clip { fill: #1d2027; stroke: #6a707b; stroke-width: 1.5; } svg .cliprim { fill: none; stroke: #e8eaed; stroke-width: 4; } svg .cliprim.on { fill: #e8eaed; stroke: none; } svg .clipdot { fill: #1d2027; stroke: #e8eaed; stroke-width: 2; }
+  svg .table { fill: #e9e2d6; stroke: #cdc3b1; stroke-width: 2; }
+  svg .fine { stroke: rgba(90,75,50,.10); stroke-width: 1; } svg .grid { stroke: rgba(90,75,50,.22); stroke-width: 1.2; }
+  svg .reach { fill: rgba(255,255,255,.5); stroke: rgba(36,86,230,.4); stroke-width: 1.5; stroke-dasharray: 7 6; }
+  svg .foot { fill: #39414f; } svg .axis { stroke: #fff; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  svg .axisname { fill: #fff; font: 600 17px system-ui, sans-serif; text-anchor: middle; }
+  svg .words text { font: 16px system-ui, sans-serif; fill: var(--soft); text-anchor: middle; } svg .words .left { text-anchor: end; }
+  svg .thing { cursor: grab; } svg .thing:hover .paper, svg .thing:hover .frame { stroke: #2456e6; }
+  svg .paper { fill: #fff; stroke: #b9bec7; stroke-width: 2; } svg .marker { fill: none; stroke: #1d2027; stroke-width: 4; } svg .dot2 { fill: #1d2027; stroke: none; } svg .thin { stroke-width: 2; }
+  svg .upright { font: 600 27px system-ui, sans-serif; text-anchor: middle; fill: #5e6675; pointer-events: none; }
+  svg .upright.light { fill: #fff; } svg .belt .upright, .small svg .upright { paint-order: stroke; stroke: #30343d; stroke-width: 10; } svg .upright.small { font-size: 21px; } svg .upright.tiny { font-size: 19px; }
+  .belt text.light { paint-order: stroke; stroke: #30343d; stroke-width: 10px; stroke-linejoin: round; }
+  svg .frame { fill: #6a707b; stroke: #6a707b; stroke-width: 2; } svg .motor { fill: #23262d; } svg .band { fill: #30343d; }
+  svg .flow { fill: none; stroke: rgba(255,255,255,.3); stroke-width: 4; } svg .back .way { transform: scaleX(-1); }
+  svg .running .flow { stroke: #7fe0a0; animation: flow 1.2s linear infinite; }
+  @keyframes flow { to { transform: translateX(40px); } }
+  @media (prefers-reduced-motion: reduce) { svg .running .flow { animation: none; } }
+  svg .beam { stroke: #ff6b5e; stroke-width: 2.5; stroke-dasharray: 8 5; } svg .seen .beam { stroke: #ffd24a; stroke-width: 5; stroke-dasharray: none; }
+  svg .sensor { fill: #e8a20c; stroke: #8a5f00; stroke-width: 1.5; } svg .solid { stroke: rgba(0,0,0,.35); stroke-width: 1.5; }
+  svg .lifted .solid { stroke: #fff; stroke-width: 3; stroke-dasharray: 5 4; }
+  svg .bad .paper, svg .bad .frame, svg .bad .band, svg .bad .solid { fill: #f0a39c; stroke: #c62828; stroke-width: 4; }
+  svg .chosen { fill: none; stroke: #2456e6; stroke-width: 3; pointer-events: none; } svg .handle { fill: #fff; stroke: #2456e6; stroke-width: 4; cursor: grab; }
+  #g_taught polygon { fill: rgba(154,98,0,.07); stroke: #9a6200; stroke-width: 3; stroke-dasharray: 10 7; } #g_taught { pointer-events: none; }
+  #g_taught text { font: 600 17px system-ui, sans-serif; fill: #9a6200; text-anchor: middle; }
+  #g_robot, #g_ghost { pointer-events: none; } #g_ghost { opacity: .75; } #g_ghost text { pointer-events: none; }
+  #armline { stroke: rgba(57,65,79,.35); stroke-width: 26; stroke-linecap: round; } #toolmark { fill: none; stroke: #0b7285; stroke-width: 4; }
+  #toolmark.low { stroke: #1b7f3b; } #g_point path { stroke: #c62828; stroke-width: 4; }
 
   /* the program tab */
   #work { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr); gap: 14px; margin-top: 10px; }
@@ -182,12 +249,17 @@
     <circle cx="10.5" cy="15" r="1.6" fill="#fff"/><circle cx="15.5" cy="10" r="1.6" fill="#fff"/></svg>Ned2 simulator</h1>
   <nav id="tabs" role="tablist">
     <button role="tab" data-tab="robot">Robot</button>
-    <button role="tab" data-tab="workspace">Parts and workspace</button>
+    <button role="tab" data-tab="workspace">Table</button>
     <button role="tab" data-tab="program">Program</button>
+    <button role="tab" data-tab="real">Real robot</button>
   </nav>
+  <button id="lessonsbutton">Lessons</button>
   <span id="link"><i></i><span>not connected</span></span>
   <span id="status"></span>
 </header>
+<div id="gone" role="status">Webots was closed. You can close this tab; your program is kept. The page connects again when Webots is started.</div>
+<div id="invite" hidden><span><b>New here?</b> Lesson 1 shows in five minutes how to move the robot and run a program.</span>
+  <button id="invitestart" class="main">Start lesson 1</button><button id="inviteno">Not now</button></div>
 <div id="banner"><span>The arm has hit something and stopped.</span>
   <button id="clear">Clear the collision</button></div>
 
@@ -259,69 +331,105 @@
     </div>
   </section>
 
-  <section data-tab="robot" class="wide">
+  <section data-tab="real" class="wide" id="realbox">
+    <h2>Take this cell to the real robot</h2>
+    <p class="hint" style="margin-top:0">Build the cell in the Table tab and test your program in the simulator first. Then three steps bring both to a Ned2.
+      <b>This has been tested with a second simulator only, not with a real robot yet.</b></p>
+    <h3>1 · Connect</h3>
+    <div class="row">
+      <label>IP address of the Ned2 <input type="text" id="realip" placeholder="10.10.10.10" style="width:150px"></label>
+      <button id="realcheck" class="main">Check the robot</button>
+      <button id="realclose">Forget this robot</button>
+      <span id="realtext" role="status"></span>
+    </div>
+    <div class="chips" id="realinfo" style="margin-top:8px"></div>
+    <h3>2 · Put the workspaces in place</h3>
+    <table id="realrows"></table>
+    <div id="realtouch" class="box" hidden></div>
+    <div class="row" id="realothers"></div>
+    <h3>3 · Run your program on the robot</h3>
+    <ul id="realchecks"></ul>
+    <div class="row">
+      <label>Not faster than <select id="realspeed"><option>10</option><option selected>25</option><option>50</option><option>100</option></select> %</label>
+      <label><input type="checkbox" id="realfollow" checked> Show the real arm in the simulator</label>
+      <label><input type="checkbox" id="realsafe"> The table is clear, and somebody stands at the robot</label>
+    </div>
+    <div class="row">
+      <button id="realrun" class="main">▶ Run on the real robot</button>
+      <button id="realstep" title="One line at a time: the robot waits before each line until you click Step">⏭ Step by step</button>
+      <button id="realstop" class="danger">■ Stop the program</button>
+    </div>
+    <p class="hint"><b>Stop is not an emergency stop.</b> It ends the program, but the robot still finishes the command it is in.
+      To stop the arm at once, switch the robot off at its back, and hold the arm because it sinks.</p>
+  </section>
+
+  <section data-tab="real" class="wide">
+    <h2>Several teams, one robot</h2>
+    <p style="margin:0 0 6px"><b>Every team has its own cell.</b> The robot can remember the workspaces of all teams side by side.</p>
+    <ol class="plain">
+      <li>Build the cell here and give each workspace a name of your own, for example <code>team3_sheet</code> (Table tab → click the sheet → Name → Teach at once).</li>
+      <li>At your first turn on the robot, do steps 1 and 2 above and mark the corners of your sheet with tape.</li>
+      <li>At the next turn, lay the sheet back on your tape. Click corners 1 and 3 in step 2: when the tip stands over the markers, you can run your program at once. Otherwise teach it again.</li>
+    </ol>
+    <p style="margin:10px 0 6px"><b>Or all teams use the same cell.</b> Then only the program changes, and nobody has to teach anything.</p>
+    <ol class="plain">
+      <li>One person teaches the workspaces on the robot once, here or in NiryoStudio.</li>
+      <li>Every team clicks “Copy all into the simulator” in step 2 and saves the layout. The simulated cell then has the same measures as the real one.</li>
+    </ol>
+  </section>
+
+  <section data-tab="real" class="wide">
     <details id="mirrorbox">
-      <summary>Follow a real robot</summary>
+      <summary>Only follow a real robot</summary>
       <div class="row">
         <label>IP address of the real Ned2 <input type="text" id="mirrorip" placeholder="10.10.10.10" style="width:150px"></label>
         <button id="mirrorstart" class="main">Follow</button>
         <button id="mirrorstop">Stop following</button>
       </div>
       <p id="mirrortext" class="hint"></p>
-      <p class="hint">The simulated arm then shows where the real arm is, read about 20 times a second. Your program controls
-        only the real robot (give it the real IP address). The gripper, parts and conveyor are not followed.
-        Not tested on a real robot yet.</p>
+      <p class="hint">The simulated arm then shows where the real arm is, about 20 times a second, whoever moves it.
+        The gripper, parts and conveyor are not followed.</p>
     </details>
   </section>
 
-  <section data-tab="workspace">
-    <h2>Parts</h2>
-    <div class="row" id="parts"></div>
+  <section data-tab="workspace" class="wide">
     <div class="row">
-      <button id="clearsheet">Take all parts off the sheet</button>
-      <button id="jaws">Put the last part between the jaws</button>
+      <select id="layouts" aria-label="Open a layout"><option value="">Open a layout…</option></select>
+      <input type="text" id="layoutname" placeholder="name of this layout" aria-label="Name of this layout" style="width:190px">
+      <button id="savelayout">Save</button>
+      <button id="tableundo" title="Ctrl+Z">↶ Undo</button>
+      <button id="tableredo" title="Ctrl+Y or Ctrl+Shift+Z">↷ Redo</button>
+      <button id="clearsheet" class="push">Take all parts off the sheets</button>
+      <button id="jaws" title="Needs the gripper open and down at the table">Put the last part between the jaws</button>
     </div>
-    <p class="hint">A part lands at a random place on the sheet. “Between the jaws” needs the gripper open and down at the table.</p>
-  </section>
-
-  <section data-tab="workspace" id="beltcard" hidden>
-    <h2>Conveyor belt and IR sensor</h2>
-    <div class="row">
-      <button id="beltpart">Put the next part on the belt</button>
-      <button id="beltrun" class="main">Run</button>
-      <button id="beltback">Run backward</button>
-      <button id="beltstop">Stop</button>
-      <label>Speed <select id="beltspeed"><option>25</option><option selected>50</option><option>100</option></select> %</label>
-    </div>
-    <p id="belttext"></p>
-    <p class="hint">The IR sensor is on input DI5, wired as in our lab: HIGH while the belt is empty, LOW while a part is in
-      front of the sensor. These buttons are for trying things out; a program has to call <code>robot.set_conveyor()</code> first.</p>
-  </section>
-
-  <section data-tab="workspace">
-    <h2>Vision sheet and workspace</h2>
-    <div class="row">
-      <label>x <input type="text" inputmode="decimal" class="num" id="sx"> m</label>
-      <label>y <input type="text" inputmode="decimal" class="num" id="sy"> m</label>
-      <label>turned <input type="text" inputmode="decimal" class="num" id="st"> °</label>
-    </div>
-    <div class="row">
-      <label for="wsname">Workspace name</label>
-      <input type="text" id="wsname" value="W1" style="width:90px">
+    <div id="planwork">
+      <div id="shelf" aria-label="Add to the table: drag, or click for the first free place"></div>
+      <div id="planbox">
+        <svg id="plan" viewBox="-372 -448 1044 886" tabindex="0" role="application" aria-label="The table from above"></svg>
+        <div id="planfoot"><span id="planmsg" role="status"></span><span id="where"></span></div>
+      </div>
+      <div><div id="thing" class="box"></div><div id="touchcard" class="box" hidden>
+        <h2 id="touchtitle"></h2><p id="touchtext" style="margin:0 0 8px"></p>
+        <div id="closeup"><svg viewBox="-20 -20 40 40" role="img" aria-label="The marker and the tip from above"><rect class="paper" x="-20" y="-20" width="40" height="40" style="stroke:none"/>
+            <g id="touchrings"></g><g id="touchtip"><circle r="1.5"/><path d="M-5 0H5M0 -5V5"/></g></svg>
+          <svg viewBox="0 -30 16 34" role="img" aria-label="Height of the tip above the marker"><rect class="paper" x="0" y="0" width="16" height="4" style="stroke:none"/><path id="touchheight" d="M8 0L4 -9V-60H12V-9Z"/></svg></div>
+        <div class="row" style="justify-content:center"><span>Tip <b id="touchup"></b> above the marker</span></div>
+        <div id="touchpad"><button data-jog="y" data-sign="1" data-base="1" style="grid-area:up">y +</button><button data-jog="x" data-sign="-1" data-base="1" style="grid-area:left">x −</button>
+          <button data-jog="x" data-sign="1" data-base="1" style="grid-area:right">x +</button><button data-jog="y" data-sign="-1" data-base="1" style="grid-area:down">y −</button>
+          <button data-jog="z" data-sign="1" data-base="1" style="grid-area:zup">z +</button><button data-jog="z" data-sign="-1" data-base="1" style="grid-area:zdown">z −</button></div>
+        <div class="row"><span class="seg" id="touchdist"><button data-v="0.001" data-rate="0.006" class="sel">1 mm</button><button data-v="0.005" data-rate="0.02">5 mm</button></span>
+          <button id="touchsave" class="main push">Save marker 1</button></div>
+        <div class="row"><button id="touchback">Back one marker</button><button id="touchnear" title="Brings the tip near this marker again">Near it again</button><button id="touchcancel" class="push">Cancel</button></div>
+        <p class="hint">On the real robot you bring the tip near the marker by hand, in freedrive, and then move it in 1 mm steps. Here the simulator does the first part.</p>
+      </div></div>
     </div>
     <div class="row">
-      <button id="moveteach" class="main">Move the sheet and teach it</button>
-      <button id="moveonly">Move only</button>
-      <button id="teach">Teach where it lies</button>
+      <label><input type="checkbox" id="reteach"> Teach the robot again when a sheet or conveyor is moved</label>
+      <span class="chips" id="workspaces"></span>
     </div>
-    <div class="row">
-      <button id="push">Bump the sheet a few millimetres</button>
-      <span id="pushed" style="color:var(--amber)"></span>
-    </div>
-    <p class="hint">x and y are the middle of the sheet, seen from the robot's base. “Teach” is what you do on the real robot
-      when you show it the four markers. After “Move only” or a bump the robot still believes the old place, so camera
-      picks land beside the parts.</p>
-    <div class="chips" id="workspaces" style="margin-top:8px"></div>
+    <p class="hint">Drag something from the left onto the table, or click it for the first free place. The light ring is where the
+      gripper reaches the table while it points straight down. Without the tick the robot does not notice a move: a
+      dashed outline shows where it still believes the workspace is.</p>
   </section>
 
   <section class="wide" data-tab="program">
@@ -377,6 +485,14 @@
   </section>
 </main>
 <div id="toast" role="status"></div>
+<div id="lessons" class="box" role="dialog" aria-label="Lessons" hidden>
+  <div class="row" style="margin-top:0"><h2 style="margin:0">Lessons</h2><button id="lessonsclose" class="push">Close</button></div>
+  <p class="hint">A ring on the page shows where to click, and the lesson goes on when you have done it. Lessons 1 to 4 use a table and a program of their own. Yours are kept.</p>
+  <ol id="lessonlist"></ol>
+  <button id="putback" hidden>Put my table and program back</button>
+</div>
+<div id="ring" hidden></div>
+<div id="coach" class="box" role="status" hidden></div>
 
 <script>
 'use strict';
@@ -402,11 +518,22 @@ const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 
 // ---------------------------------------------------------------- the link to Webots
 let socket = null, state = null, lastState = 0, frame = localStorage.getItem('ned2.frame') || '';
+// Webots keeps the connection open while a world is reloaded and drops it only when it quits. So a connection that
+// had worked and can't be made again for 3 seconds means that Webots was closed, and this tab closes too. A page can
+// only close itself, never another tab, and the browser allows it only if nothing else was shown in the tab before.
+// With a simulator on another computer it may just be the network, so there nothing is closed.
+let lostAt = 0;
+const here = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+function webotsGone() {
+  if (!here || !lastState || Date.now() - lostAt < 3000) return;
+  window.close();
+  $('gone').className = 'show';                     // still here: the browser did not allow it
+}
 function connect() {
   const cut = location.href.indexOf('/robot_windows/');
   const url = (cut > 0 ? location.href.slice(0, cut + 1) : location.origin + '/').replace(/^http/, 'ws');
   socket = new WebSocket(url);
-  socket.onopen = () => socket.send('robot:' + name + ':init robot window');
+  socket.onopen = () => { lostAt = 0; $('gone').className = ''; socket.send('robot:' + name + ':init robot window'); };
   socket.onmessage = event => {
     for (const line of String(event.data).split(/\r?\n/)) {
       if (!line.startsWith('robot:')) continue;
@@ -416,32 +543,55 @@ function connect() {
       let message;
       try { message = JSON.parse(unpack(outer.message)); } catch (e) { continue; }
       heard = Date.now();
+      if (waiting.length) sendWaiting();
       if (heard - lastHello > 900) { lastHello = heard; hello(); }
       receive(message);
     }
   };
-  socket.onclose = () => setTimeout(connect, 1000);
+  socket.onclose = () => { waiting = []; if (!lostAt) lostAt = Date.now(); webotsGone(); setTimeout(connect, 700); };
   socket.onerror = () => {};
 }
 // Webots R2027a crashes when a message reaches it while no world is loaded (at its start, or during a reload
 // with this page still open). So the page speaks only when the simulated robot has just been heard: its
 // controller sends a sign of life twice a second.
-let heard = 0, lastHello = 0;
+// While it works something out it can be silent for a second or more: what is clicked meanwhile waits here.
+let heard = 0, lastHello = 0, waiting = [];
 function send(what, values = {}) {
-  if (socket && socket.readyState === 1 && Date.now() - heard < 700)
-    socket.send('robot:' + name + ':' + pack(JSON.stringify({ do: what, ...values })));
+  if (!socket || socket.readyState !== 1) return;
+  const text = 'robot:' + name + ':' + pack(JSON.stringify({ do: what, ...values }));
+  if (Date.now() - heard < 700 && !waiting.length) socket.send(text);
+  else if (what !== 'hello' && what !== 'hold' && Date.now() - lastState < 10000) waiting.push({ text, at: Date.now() });
+}
+function sendWaiting() {            // the controller has just been heard
+  for (const { text, at } of waiting.splice(0)) if (Date.now() - at < 10000) socket.send(text);
 }
 const hello = () => send('hello', { frame });
 setInterval(() => {
-  const on = Date.now() - lastState < 1500;
+  const on = Date.now() - lastState < 4000;
   $('link').className = on ? 'on' : '';
   $('link').lastElementChild.textContent = on ? 'connected'
     : 'not connected. Is the simulation running (not paused) in Webots?';
 }, 500);
 
+// Webots lets browsers keep this page for an hour, so after an update the tab may show the old one. The controller
+// says which page belongs to it (a short sum over the file); a page that is another one loads itself again, once.
+let wanted = '';
+function checkPage(sum) {
+  if (!sum || sum === wanted) return;
+  const again = () => { if (sessionStorage.getItem('ned2.reloaded') !== sum) { sessionStorage.setItem('ned2.reloaded', sum); location.reload(); } };
+  const other = !!wanted;           // this tab stayed open while the simulator was replaced
+  wanted = sum;
+  if (other) return again();
+  fetch(location.href, { cache: 'force-cache' }).then(r => r.arrayBuffer()).then(bytes => {
+    let mine = 0;
+    for (const b of new Uint8Array(bytes)) mine = (mine * 31 + b) % 1000003;
+    if (String(mine) !== sum) again();
+  }).catch(() => {});
+}
 function receive(m) {
+  if (m.page) checkPage(m.page);
   if (m.kind === 'state') {
-    const fresh = Date.now() - lastState > 1500;        // the first news, or the first after Webots was away
+    const fresh = Date.now() - lastState > 4000;        // the first news, or the first after Webots was away
     state = m; lastState = Date.now(); show();
     if (fresh) {
       send('files');
@@ -454,7 +604,14 @@ function receive(m) {
   else if (m.kind === 'file') fileOpened(m);
   else if (m.kind === 'saved') fileSaved(m);
   else if (m.kind === 'checked') positionsChecked(m);
-  else if (m.kind === 'error') { endHold(false); toast(m.text, true); }
+  else if (m.kind === 'tried') tried(m);
+  else if (m.kind === 'added') added(m);
+  else if (m.kind === 'view') viewFound(m);
+  else if (m.kind === 'touched') touched(m);
+  else if (m.kind === 'copied') copied(m);
+  else if (m.kind === 'layout_saved') layoutSaved(m);
+  else if (m.kind === 'layout_opened') layoutOpened(m);
+  else if (m.kind === 'error') { endHold(false); if (m.table) tableError(); toast(m.text, true); }
   else if (m.kind === 'note') { endHold(false); toast(m.text); }
   else if (m.kind === 'output') {
     const out = $('out');
@@ -488,20 +645,10 @@ $('jogjoints').innerHTML = [0, 1, 2, 3, 4, 5].map(n => `<tr><td class="name"><b>
   <td class="jog"><button data-joint="${n}" data-sign="-1" aria-label="joint ${n + 1} minus">−</button>
   <button data-joint="${n}" data-sign="1" aria-label="joint ${n + 1} plus">+</button></td></tr>`).join('');
 
-const COLOURS = ['#cc2a2a', '#1f8a3b', '#1d4fc4'];
-let builtParts = '';
-function showParts(parts) {
-  const key = parts.join();
-  if (key === builtParts) return;
-  builtParts = key;
-  $('parts').innerHTML = parts.map(n => `<button class="part" data-part="${n}" title="Put part ${n} on the sheet">
-    <span class="dot ${n <= 3 ? 'sq' : 'ci'}" style="background:${COLOURS[(n - 1) % 3]}"></span></button>`).join('');
-}
-
 // ---------------------------------------------------------------- showing the state
 const fix = (v, digits) => (Math.abs(v) < 0.5 * 10 ** -digits ? 0 : v).toFixed(digits);
 const deg = v => fix(v * 180 / Math.PI, 1) + '°';
-let shownLists = '', sheetTouched = false;
+let shownLists = '';
 function show() {
   const s = state;
   AXES.forEach((a, i) => {
@@ -524,19 +671,16 @@ function show() {
   for (const cell of document.querySelectorAll('td.way')) cell.style.visibility = s.frame ? 'hidden' : '';
   $('now').textContent = 'Tool now: ' + s.pose.map((v, i) => fix(v, i < 3 ? 3 : 2)).join(', ');
   $('banner').className = s.collision ? 'show' : '';
-  $('status').textContent = (s.running ? 'program running' : s.moving ? 'moving' : 'ready')
+  $('status').textContent = (s.on_real ? 'running on the real robot' : s.running ? 'program running' : s.moving ? 'moving' : 'ready')
     + (s.port !== 40001 ? ' · port ' + s.port : '');
-  $('status').className = s.running || s.moving ? 'busy' : '';
+  $('status').className = s.on_real ? 'real' : s.running || s.moving ? 'busy' : '';
   controls();
   $('open').disabled = s.open; $('close').disabled = !s.open;
   if (document.activeElement !== $('speed')) $('speed').value = [10, 25, 50, 100].includes(s.speed) ? s.speed : 100;
-  showParts(s.parts);
-  $('beltcard').hidden = !s.conveyor;
-  if (s.conveyor) $('belttext').textContent = (s.conveyor.running ? `Belt running ${s.conveyor.direction < 0 ? 'backward' : 'forward'} at ${s.conveyor.speed} %` : 'Belt stopped')
-    + ' · IR sensor DI5: ' + (s.conveyor.part_at_sensor ? 'LOW, a part is at the sensor' : 'HIGH, no part at the sensor');
+  showTable();
   $('mirrortext').textContent = s.mirror.text;
   $('mirrorstart').disabled = s.mirror.on; $('mirrorstop').disabled = !s.mirror.on;
-  if (s.mirror.on) $('mirrorbox').open = true;
+  showReal();
   if (s.mirror.on && document.activeElement !== $('mirrorip')) $('mirrorip').value = s.mirror.ip;
 
   const lists = JSON.stringify([s.frames, s.poses, s.workspaces, s.frame]);
@@ -551,19 +695,13 @@ function show() {
     $('insertpose').innerHTML = '<option value="">Insert a position…</option>'
       + '<option value="@pose">where the tool is now (pose)</option><option value="@joints">where the arm is now (joints)</option>'
       + (s.poses.length ? '<optgroup label="Saved on the robot">' + s.poses.map(n => `<option value="${n}">${n}</option>`).join('') + '</optgroup>' : '');
-    $('workspaces').innerHTML = s.workspaces.map(n => `<span class="chip">workspace ${n}
-      ${n === 'W1' ? '' : `<button data-delws="${n}" aria-label="Delete workspace ${n}">✕</button>`}</span>`).join('');
-  }
-  if (s.sheet) {
-    if (!sheetTouched && ![$('sx'), $('sy'), $('st')].includes(document.activeElement)) {
-      $('sx').value = fix(s.sheet.x, 3); $('sy').value = fix(s.sheet.y, 3); $('st').value = fix(s.sheet.turn, 0);
-    }
-    $('pushed').textContent = s.sheet.pushed ? 'The sheet is bumped. Click again to put it back.' : '';
+    $('workspaces').innerHTML = s.workspaces.map(n => `<span class="chip">workspace ${esc(n)}
+      <button data-delws="${esc(n)}" title="The robot forgets this workspace" aria-label="Delete workspace ${esc(n)}">✕</button></span>`).join('');
   }
 }
 
 // ---------------------------------------------------------------- moving by hand
-for (const id of ['dist', 'angle'])
+for (const id of ['dist', 'angle', 'touchdist'])
   $(id).addEventListener('click', e => {
     if (e.target.tagName !== 'BUTTON') return;
     for (const b of $(id).children) b.classList.toggle('sel', b === e.target);
@@ -571,17 +709,17 @@ for (const id of ['dist', 'angle'])
 const chosen = (id, what) => parseFloat($(id).querySelector('.sel').dataset[what]);
 const turning = b => b.dataset.joint !== undefined || !'xyz'.includes(b.dataset.jog);
 function jog(button) {              // one step
-  const by = parseFloat(button.dataset.sign) * (turning(button) ? chosen('angle', 'v') * Math.PI / 180 : chosen('dist', 'v'));
+  const by = parseFloat(button.dataset.sign) * (turning(button) ? chosen('angle', 'v') * Math.PI / 180 : chosen(button.dataset.base ? 'touchdist' : 'dist', 'v'));
   if (button.dataset.joint !== undefined) send('jog_joint', { joint: +button.dataset.joint, by });
-  else send('jog_pose', { axis: button.dataset.jog, frame, by });
+  else send('jog_pose', { axis: button.dataset.jog, frame: button.dataset.base ? '' : frame, by });
 }
 // A short click is one step. Held longer than 0.2 s, the arm moves until the button is let go. While it is held the
 // page says so ten times a second; without that the simulator stops the arm by itself.
 let pressed = null, holdTimer = 0, holdBeat = 0;
 function beat() {
-  const b = pressed, sign = +b.dataset.sign, rate = turning(b) ? chosen('angle', 'rate') : chosen('dist', 'rate');
+  const b = pressed, sign = +b.dataset.sign, rate = turning(b) ? chosen('angle', 'rate') : chosen(b.dataset.base ? 'touchdist' : 'dist', 'rate');
   if (b.dataset.joint !== undefined) send('hold', { joint: +b.dataset.joint, sign, rate });
-  else send('hold', { axis: b.dataset.jog, sign, rate, frame });
+  else send('hold', { axis: b.dataset.jog, sign, rate, frame: b.dataset.base ? '' : frame });
 }
 function endHold(step) {
   if (!pressed) return;
@@ -613,7 +751,7 @@ document.addEventListener('click', e => {
   if (d.copy) navigator.clipboard.writeText($(d.copy).textContent).then(() => toast('Copied.'),
     () => toast('Copying is not allowed here. Select the line and copy it by hand.', true));
   else if (d.insert) { addLine(`robot.move(${$(d.insert).textContent})`); showTab('program'); }
-  else if (d.part) send('part', { n: +d.part });
+  else if (d.part) change('part', { n: +d.part, sheet: chosenThing() ? chosenThing().n : undefined });
   else if (d.delpose) send('delete_pose', { name: d.delpose });
   else if (d.gopose) send('go_to_saved', { name: d.gopose });
   else if (d.usepose) { addLine(`robot.move(robot.get_pose_saved("${d.usepose}"))`); showTab('program'); }
@@ -628,27 +766,14 @@ $('close').onclick = () => send('gripper', { open: false });
 $('speed').onchange = () => send('speed', { percent: +$('speed').value });
 $('clear').onclick = () => send('clear_collision');
 $('savepose').onclick = () => send('save_pose', { name: $('posename').value });
-$('clearsheet').onclick = () => send('clear_sheet');
-$('beltpart').onclick = () => send('belt_part');
-$('beltrun').onclick = () => send('belt', { on: true, speed: +$('beltspeed').value });
-$('beltback').onclick = () => send('belt', { on: true, speed: +$('beltspeed').value, backward: true });
-$('beltstop').onclick = () => send('belt', { on: false });
 $('mirrorip').value = localStorage.getItem('ned2.mirrorip') || '';
 $('mirrorstart').onclick = () => { localStorage.setItem('ned2.mirrorip', $('mirrorip').value); send('mirror', { on: true, ip: $('mirrorip').value }); };
 $('mirrorstop').onclick = () => send('mirror', { on: false });
-$('jaws').onclick = () => send('between_jaws');
-$('push').onclick = () => send('push_sheet');
-for (const id of ['sx', 'sy', 'st']) $(id).addEventListener('input', () => { sheetTouched = true; });
-const number = id => parseFloat($(id).value.replace(',', '.'));
-const sheetValues = teach => ({ x: number('sx'), y: number('sy'), turn: number('st'), teach, name: $('wsname').value });
-$('moveteach').onclick = () => { send('move_sheet', sheetValues(true)); sheetTouched = false; };
-$('moveonly').onclick = () => { send('move_sheet', sheetValues(false)); sheetTouched = false; };
-$('teach').onclick = () => send('teach_sheet', { name: $('wsname').value });
-
 function showTab(tab) {
   document.body.dataset.tab = tab;
   for (const b of $('tabs').children) { b.classList.toggle('sel', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); }
   localStorage.setItem('ned2.tab', tab);
+  if (tab === 'real' && state) showReal();
   if (tab === 'program') requestAnimationFrame(() => { measure(); paint(); });
 }
 
@@ -656,7 +781,7 @@ function showTab(tab) {
 // name: [values in the brackets, what it does, {value: explanation}, what comes back, what to insert ("|" = cursor)]
 const SHAPE = 'ObjectShape.SQUARE, ObjectShape.CIRCLE or ObjectShape.ANY (any shape)';
 const COLOR = 'ObjectColor.RED, ObjectColor.GREEN, ObjectColor.BLUE or ObjectColor.ANY (any colour)';
-const WS = 'Name of the workspace in quotes: the vision sheet the robot was taught. In the simulator "W1".';
+const WS = 'Name of the workspace in quotes: the four markers the robot was taught. In the simulator "W1" is the first sheet and "C1" the first conveyor.';
 const HEIGHT = 'Metres added to the height of the grip. 0.0 grips at the sheet; a negative value goes lower, a positive value stays higher.';
 const POSITION = 'A PoseObject(x, y, z, roll, pitch, yaw) or a JointsPosition(j1 … j6).';
 const PIN = 'The connector on the back of the robot, e.g. PinID.DI5 (inputs DI1–DI5, outputs DO1–DO4).';
@@ -693,7 +818,7 @@ const METHODS = {
   close_gripper: [['speed=500', 'max_torque_percentage=100', 'hold_torque_percentage=20'], 'Closes the gripper. All values can be left out.',
     { speed: '100 (slow) to 1000 (fast).', max_torque_percentage: 'Force while closing, 0 to 100.', hold_torque_percentage: 'Force while holding, 0 to 100.' }, '', 'close_gripper()|'],
   vision_pick: [['workspace_name', 'height_offset=0.0', 'shape=ObjectShape.ANY', 'color=ObjectColor.ANY', 'obs_pose=None'],
-    'Looks at the workspace with the camera, picks one part that fits, and lifts it. The camera must see all four markers of the sheet before this line: move the arm above the sheet first.',
+    'Looks at the workspace with the camera, picks one part that fits, and lifts it. The camera must see all four markers of the workspace before this line: move the arm above it first.',
     { workspace_name: WS, height_offset: HEIGHT, shape: SHAPE, color: COLOR, obs_pose: 'A pose to look from. Leave it out: the robot then looks from where it is.' },
     'Three values: found (True when a part was picked, False when none was seen), shape and color of that part. Write: found, shape, color = robot.vision_pick("W1")',
     'vision_pick("W1"|)'],
@@ -721,14 +846,13 @@ const METHODS = {
   digital_read: [['pin_id'], 'Reads a digital input: is there voltage on it or not?', { pin_id: PIN }, 'PinState.HIGH or PinState.LOW. The IR sensor on DI5 is LOW while a part is in front of it.', 'digital_read(PinID.DI5|)'],
   digital_write: [['pin_id', 'digital_state'], 'Switches a digital output on or off.', { pin_id: 'An output: PinID.DO1 to PinID.DO4.', digital_state: 'PinState.HIGH (on) or PinState.LOW (off).' }, '', 'digital_write(PinID.DO1, PinState.HIGH|)'],
   analog_read: [['pin_id'], 'Reads the voltage on an analog input.', { pin_id: 'PinID.AI1 or PinID.AI2.' }, 'Volts, as a number.', 'analog_read(PinID.AI1|)'],
-  set_conveyor: [[], 'Activates the conveyor that is plugged into the robot. Needed once before the belt is run.', {}, 'The conveyor’s ID. Keep it: conveyor = robot.set_conveyor()', ''],
+  set_conveyor: [[], 'Activates a conveyor that is plugged into the robot and not active yet. Needed once for each belt before it is run. When all are active already, it gives back the last one: so end a program with unset_conveyor for each belt.', {}, 'The conveyor’s ID: ConveyorID.ID_1 for the first call, ID_2 for the second. Keep it: conveyor = robot.set_conveyor()', ''],
   run_conveyor: [['conveyor_id', 'speed=50', 'direction=ConveyorDirection.FORWARD'], 'Starts the belt. It runs until stop_conveyor.',
     { conveyor_id: BELT, speed: '0 to 100 percent.', direction: 'ConveyorDirection.FORWARD or ConveyorDirection.BACKWARD.' }, '', 'run_conveyor(conveyor, speed=50|)'],
   stop_conveyor: [['conveyor_id'], 'Stops the belt.', { conveyor_id: BELT }, '', 'stop_conveyor(conveyor|)'],
   control_conveyor: [['conveyor_id', 'control_on', 'speed', 'direction'], 'Starts or stops the belt in one command.',
     { conveyor_id: BELT, control_on: 'True = run, False = stop.', speed: '0 to 100 percent.', direction: 'ConveyorDirection.FORWARD or ConveyorDirection.BACKWARD.' }, '', 'control_conveyor(conveyor, True, 50, ConveyorDirection.FORWARD|)'],
   unset_conveyor: [['conveyor_id'], 'Deactivates the conveyor at the end of the program.', { conveyor_id: BELT }, '', 'unset_conveyor(conveyor|)'],
-  get_conveyors_feedback: [[], 'Reads the state of the conveyors.', {}, 'A list with one entry per conveyor: is it running, at which speed and in which direction.', ''],
   led_ring_solid: [['color'], 'Lights the ring at the robot’s base in one colour.', { color: 'Red, green, blue from 0 to 255 in square brackets: [0, 255, 0] is green.' }, '', 'led_ring_solid([0, 255, 0]|)'],
   led_ring_flashing: [['color', 'period=0', 'iterations=0', 'wait=False'], 'Makes the light ring flash. The simulator shows the colour without flashing.',
     { color: '[red, green, blue], each 0 to 255.', period: 'Seconds per flash.', iterations: 'How many flashes; 0 = until the next command.', wait: 'True waits until the flashing is over.' }, '', 'led_ring_flashing([255, 0, 0]|)'],
@@ -1194,6 +1318,7 @@ const COMMANDS = {
     ['run the belt', 'robot.run_conveyor(conveyor, speed=50, direction=ConveyorDirection.FORWARD)'],
     ['stop the belt', 'robot.stop_conveyor(conveyor)'],
     ['is a part at the IR sensor?', 'part_there = robot.digital_read(PinID.DI5) == PinState.LOW'],
+    ['pick the part at the sensor with the camera', '# first move to a place from which the camera sees the four markers on the belt\nfound, shape, color = robot.vision_pick("C1")\nprint(found, shape, color)'],
     ['run until a part reaches the sensor', 'robot.run_conveyor(conveyor, speed=50, direction=ConveyorDirection.FORWARD)\nwhile robot.digital_read(PinID.DI5) == PinState.HIGH:\n    robot.wait(0.05)\nrobot.stop_conveyor(conveyor)'],
   ],
   'Light and signals': [
@@ -1240,12 +1365,15 @@ function controls() {
   $('runline').style.display = runLine ? 'block' : 'none';
   $('runline').style.top = PAD_TOP + (runLine - 1) * LINE + 'px';
 }
-function start(step) {
-  if (!state || Date.now() - lastState > 1500) return toast('Not connected to the simulator. Is the simulation running (not paused) in Webots?', true);
+let runs = 0, counted = true;        // how many runs have ended
+let runText = '', goodRun = '';     // the program that runs now, and the last one that ran in the simulator without an error
+function start(step, real) {
+  if (!state || Date.now() - lastState > 4000) return toast('Not connected to the simulator. Is the simulation running (not paused) in Webots?', true);
   errorLine = 0; $('goerr').style.display = 'none'; $('explain').hidden = true; $('valuesbox').hidden = true; paint();
   $('out').textContent = 'Starting…\n';
   running = true; startedAt = Date.now(); paused = !!step; runLine = 0;
-  send('run', { code: code.value, step });
+  runText = real ? '' : code.value; counted = false;
+  send('run', { code: code.value, step, ...real });
   controls();
 }
 $('run').onclick = () => { if (running && paused) { paused = false; send('continue'); controls(); } else if (!running) start(false); };
@@ -1292,11 +1420,12 @@ const REFUSALS = [                  // what the robot (here: the simulator) answ
   [/cannot reach/, 'The arm cannot get the gripper to this position in this direction: too far away, too close to the base, or the gripper would have to point a way the wrist cannot. Try a position closer to the middle of the table, or check pitch (1.57 = straight down).'],
   [/No straight line/, 'The tool tip cannot travel in a straight line all the way to this position. Leave out linear=True, or go there in two shorter moves.'],
   [/collision|hit something/, 'The arm ran into something (the table, a part, the conveyor) and stopped. Look at the 3D view to see where. Raise z for the move, or go above the place first; then “Clear the collision” and run again.'],
-  [/no workspace called/, 'The robot knows no workspace with this name. Names are case-sensitive: "W1" is not "w1". The Parts and workspace tab lists the workspaces.'],
+  [/no workspace called/, 'The robot knows no workspace with this name. Names are case-sensitive: "W1" is not "w1". The Table tab lists the workspaces.'],
   [/There is no (pose|trajectory|frame) called/, m => `The robot has no saved ${m[1]} with this name. Check the spelling; saved positions are listed in the Robot tab.`],
-  [/no conveyor/, 'The belt was used before it was activated. First: conveyor = robot.set_conveyor()  (and start the world with the conveyor).'],
+  [/no conveyor belt on the table/, 'There is no conveyor on the table. Add one in the Table tab.'],
+  [/conveyor is not activated/, 'The belt was used before it was activated. First: conveyor = robot.set_conveyor()  With two belts, call it once for each.'],
   [/does not know the command/, 'The real robot has this command, the simulator does not.'],
-  [/following the real robot/, 'The simulator is following a real robot and takes no moves. Stop following in the Robot tab.'],
+  [/following the real robot/, 'The simulator is following a real robot and takes no moves. Stop following in the tab “Real robot”.'],
   [/speed must be/, 'The speed is a percentage from 1 to 100.'],
 ];
 function explain(output) {
@@ -1356,6 +1485,8 @@ function explain(output) {
   return '';
 }
 function ended(output) {
+  if (!counted && /\[(finished|ended with an error|stopped by you)\]/.test(output)) { counted = true; runs++; }
+  if (runText && /\[finished\]\s*$/.test(output)) { goodRun = runText; runText = ''; }
   const text = /\[ended with an error\]/.test(output) ? explain(output) : '';
   $('explain').hidden = !text;
   $('explaintext').innerHTML = (errorLine ? `<b>Line ${errorLine}.</b> ` : '') + text;
@@ -1374,6 +1505,7 @@ function showFiles(m) {
     + (m.mine.length ? '<optgroup label="Your programs">' + m.mine.map(n => `<option value="m:${esc(n)}">${esc(n)}</option>`).join('') + '</optgroup>' : '')
     + (m.examples.length ? '<optgroup label="Examples">' + m.examples.map(n => `<option value="e:${esc(n)}">${esc(n)}</option>`).join('') + '</optgroup>' : '')
     + '<optgroup label="Elsewhere"><option value="@file">a file from another folder…</option><option value="@download">download a copy of this program</option></optgroup>';
+  showLayouts(m);
   $('showfolder').title = 'Your programs are in ' + m.folder;
   $('folder').textContent = m.folder;
 }
@@ -1414,7 +1546,7 @@ $('savefile').onclick = save;
 $('showfolder').onclick = () => send('show_folder');
 $('progname').addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
 document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); document.body.dataset.tab === 'workspace' ? saveLayout() : save(); }
 });
 
 // ---------------------------------------------------------------- positions the arm cannot reach, found before the program runs
@@ -1499,11 +1631,810 @@ $('recmake').onclick = () => {
 };
 showRecorded();
 
+// ---------------------------------------------------------------- the table from above
+// Drawn in millimetres: x of the robot to the right, y up. Turn counts against the clock, as in the robot.
+const SVG = 'http://www.w3.org/2000/svg', plan = $('plan');
+const COLOUR = { red: '#cc2a2a', green: '#1f8a3b', blue: '#1d4fc4' };
+const NAME = { sheet: 'Sheet', belt: 'Conveyor', part: 'Part' };
+const REACH = [105, 465];           // where the gripper, pointing straight down, reaches the table
+const rad = d => d * Math.PI / 180, turnBy = (x, y, d) => [x * Math.cos(rad(d)) - y * Math.sin(rad(d)), x * Math.sin(rad(d)) + y * Math.cos(rad(d))];
+const tidy = d => ((d + 180) % 360 + 360) % 360 - 180;
+const partShape = (shape, colour, more = '') => shape === 'circle' ? `<circle r="15" fill="${COLOUR[colour]}" ${more}/>`
+  : `<rect x="-15" y="-15" width="30" height="30" rx="2" fill="${COLOUR[colour]}" ${more}/>`;
+const clipSpots = t => {            // the four clip-on markers of a conveyor, marker 1 first, in mm from its middle
+  const [along, across, first] = Array.isArray(t.markers) ? t.markers : [0.11, 0.176, 0], s = t.sensor === undefined ? 0.12 : t.sensor;
+  const spots = [[1, -1], [-1, -1], [-1, 1], [1, 1]].map(([a, b]) => [(s + a * along / 2) * 1000, b * across * 500]);
+  return [...spots.slice(first), ...spots.slice(0, first)];
+};
+const sheetSpots = [[87, 87], [87, -87], [-87, -87], [-87, 87]];
+const DRAWING = {
+  sheet: t => `<rect class="paper" x="-105" y="-105" width="210" height="210"/>`
+    + sheetSpots.map(([x, y], k) => `<circle class="marker" cx="${x}" cy="${-y}" r="11"/><circle class="marker${k ? ' dot2' : ' thin'}" cx="${x}" cy="${-y}" r="4"/>`).join('')
+    + `<text class="upright" y="8">${esc(t.workspace || 'sheet')}</text>`,
+  belt: t => {
+    const s = (t.sensor === undefined ? 0.12 : t.sensor) * 1000, side = s > 0 ? -1 : 1, spots = t.markers === false ? [] : clipSpots(t);
+    return `<rect class="frame" x="-370" y="-76" width="740" height="152" rx="3"/><rect class="motor" x="-410" y="-76" width="40" height="60" rx="3"/>
+    <rect class="band" x="-350" y="-70" width="700" height="140"/><g class="way"><path class="flow" d="${Array.from({ length: 17 }, (_, n) => `M${n * 40 - 340} -13l12 13l-12 13`).join('')}"/></g>
+    <path class="beam" d="M${s} -70V88"/><rect class="sensor" x="${s - 12}" y="78" width="24" height="36" rx="4"/>`
+    + spots.map(([x, y], k) => `<circle class="clip" cx="${x}" cy="${-y}" r="17"/><circle class="cliprim" cx="${x}" cy="${-y}" r="11"/><circle class="${k ? 'cliprim on' : 'clipdot'}" cx="${x}" cy="${-y}" r="4"/>`).join('')
+    + `<g transform="translate(${side * 200} 0)"><text class="upright light" y="9">${t.id ? 'belt ' + t.n : 'belt'}</text></g>
+    <g transform="translate(${s} 0)"><text class="upright light small" y="8">${t.id ? (t.markers === false ? '' : esc(t.workspace)) : ''}</text></g>
+    <g transform="translate(${s + side * 88} 0)"><text class="upright light small" y="8">${t.pin || 'IR'}</text></g>`;
+  },
+  part: t => `<circle r="23" fill="transparent"/>${partShape(t.shape, t.colour, 'class="solid"')}<text class="upright light tiny" y="7">${t.n || ''}</text>`,
+};
+const SIZE = { sheet: [105, 105], belt: [370, 108], part: [15, 15] };
+const things = new Map();           // "sheet:1" -> { g, look, t }: what is drawn
+let selected = null, hold = new Map(), drag = null, tryAt = 0, trySeq = 0, pointAt = null;
+const keyOf = (kind, n) => kind + ':' + n;
+const tableThings = () => !state || !state.table ? [] : [...state.table.sheets.map(t => ({ ...t, kind: 'sheet' })),
+  ...state.table.belts.map(t => ({ ...t, kind: 'belt' })), ...state.table.parts.map(t => ({ ...t, kind: 'part' }))];
+const chosenThing = () => tableThings().find(t => keyOf(t.kind, t.n) === selected);
+const at = t => `translate(${(t.x * 1000).toFixed(1)} ${(-t.y * 1000).toFixed(1)}) rotate(${(-t.turn).toFixed(2)})`;
+const groups = {};
+(function drawTable() {
+  let lines = '';
+  for (let x = -300; x <= 600; x += 50) lines += `<path class="${x % 100 ? 'fine' : 'grid'}" d="M${x} -400V400"/>`;
+  for (let y = -400; y <= 400; y += 50) lines += `<path class="${y % 100 ? 'fine' : 'grid'}" d="M-300 ${y}H600"/>`;
+  let words = '';
+  for (let x = -300; x <= 600; x += 100) words += `<text x="${x}" y="424">${(x / 1000).toFixed(1)}</text>`;
+  for (let y = -400; y <= 400; y += 100) words += `<text class="left" x="-308" y="${-y + 6}">${(y / 1000).toFixed(1)}</text>`;
+  plan.innerHTML = `<rect class="table" x="-300" y="-400" width="900" height="800" rx="4"/>${lines}
+    <path class="reach" fill-rule="evenodd" d="M${REACH[1]} 0A${REACH[1]} ${REACH[1]} 0 1 0 ${-REACH[1]} 0A${REACH[1]} ${REACH[1]} 0 1 0 ${REACH[1]} 0ZM${REACH[0]} 0A${REACH[0]} ${REACH[0]} 0 1 1 ${-REACH[0]} 0A${REACH[0]} ${REACH[0]} 0 1 1 ${REACH[0]} 0Z" clip-path="url(#tableclip)"/>
+    <clipPath id="tableclip"><rect x="-300" y="-400" width="900" height="800"/></clipPath>
+    <g class="words">${words}<text x="640" y="424">x in m</text><text class="left" x="-308" y="-424">y in m</text></g>
+    <g id="g_belts"></g><g id="g_sheets"></g><g id="g_taught"></g>
+    <rect class="foot" x="-95" y="-92" width="188" height="184" rx="14"/><path class="axis" d="M0 0H70M62 -6L72 0L62 6M0 0V-70M-6 -62L0 -72L6 -62"/>
+    <text class="axisname" x="78" y="6">x</text><text class="axisname" x="0" y="-76">y</text>
+    <g id="g_parts"></g><g id="g_robot"><path id="armline"/><g id="toolmark"><circle r="13"/><path d="M-20 0H20M0 -20V20"/></g></g>
+    <g id="g_point" style="display:none"><path d="M-14 -14L14 14M-14 14L14 -14"/></g>
+    <g id="g_select"></g><g id="g_ghost"></g>`;
+  for (const k of ['belts', 'sheets', 'parts', 'taught', 'select', 'ghost', 'point']) groups[k] = $('g_' + k);
+})();
+
+const same = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 0.0015 && Math.abs(tidy(a.turn - b.turn)) < 0.6;
+function placeOf(t) {               // where to draw it: where it is dragged to, where it was just put, or where it is
+  const key = keyOf(t.kind, t.n);
+  if (drag && drag.key === key && drag.moved) return drag;
+  const h = hold.get(key);
+  if (h && (same(h, t) || Date.now() > h.until)) hold.delete(key);
+  return hold.get(key) || t;
+}
+function showTable() {
+  const list = tableThings(), seen = new Set();
+  for (const t of list) {
+    const key = keyOf(t.kind, t.n), look = JSON.stringify([t.colour, t.shape, t.workspace, t.sensor, t.markers]);
+    seen.add(key);
+    let one = things.get(key);
+    if (one && one.look !== look) { one.g.remove(); one = null; }
+    if (!one) {
+      one = { g: document.createElementNS(SVG, 'g'), look };
+      one.g.setAttribute('class', 'thing ' + t.kind); one.g.dataset.thing = key;
+      one.g.innerHTML = DRAWING[t.kind](t);
+      groups[t.kind + 's'].append(one.g); things.set(key, one);
+    }
+    const p = placeOf(t);
+    one.g.setAttribute('transform', at(p));
+    for (const word of one.g.querySelectorAll('.upright')) word.setAttribute('transform', `rotate(${p.turn})`);
+    one.g.classList.toggle('bad', !!(drag && drag.key === key && drag.why));
+    one.g.classList.toggle('lifted', t.kind === 'part' && t.z > 0.02 && !(t.z > 0.06 && t.z < 0.07));
+    if (t.kind === 'belt') {
+      one.g.classList.toggle('running', t.running); one.g.classList.toggle('back', t.direction < 0);
+      one.g.classList.toggle('seen', t.part_at_sensor);
+    }
+  }
+  for (const [key, one] of things) if (!seen.has(key)) { one.g.remove(); things.delete(key); }
+  if (selected && selected !== 'point' && !seen.has(selected)) select(null);
+
+  // where the robot believes the workspaces are, when that is not where the markers are
+  let dashes = '';
+  for (const [name, p] of Object.entries(state.taught || {})) {
+    const middle = [0, 1].map(i => (p[0][i] + p[1][i] + p[2][i] + p[3][i]) / 4);
+    const off = (state.off || {})[name];
+    if (off === null || off > 3) dashes += `<polygon points="${p.map(([x, y]) => `${x * 1000},${-y * 1000}`).join(' ')}"/>
+      <text x="${middle[0] * 1000}" y="${-middle[1] * 1000 + 45}">the robot believes ${esc(name)} is here</text>`;
+  }
+  if (groups.taught.dataset.was !== dashes) { groups.taught.dataset.was = dashes; groups.taught.innerHTML = dashes; }
+
+  const [x, y, z, yaw] = state.tool;
+  $('armline').setAttribute('d', `M0 0L${x * 1000} ${-y * 1000}`);
+  $('toolmark').setAttribute('transform', `translate(${x * 1000} ${-y * 1000}) rotate(${-yaw * 180 / Math.PI})`);
+  $('toolmark').classList.toggle('low', z < 0.03);
+  showSelection(); showThing();
+  $('tableundo').disabled = !past.length; $('tableredo').disabled = !future.length;
+  for (const b of document.querySelectorAll('[data-add]')) {
+    const kind = b.dataset.add.split(':')[0], rows = state.table[kind + 's'];
+    b.disabled = rows.length >= { sheet: 4, belt: 2, part: 12 }[kind];
+  }
+}
+function showSelection() {          // the frame round the chosen object, with the handle that turns it
+  const t = chosenThing();
+  if (t && state.touch) {             // while its markers are touched: their numbers
+    const k = state.touch.k, spots = t.kind === 'belt' ? clipSpots(t) : sheetSpots;
+    groups.select.innerHTML = spots.map(([x, y], i) => `<g transform="translate(${x} ${-y})"><circle class="number${i === k ? ' next' : i < k ? ' done' : ''}" r="20"/><text class="upright light tiny" y="7" transform="rotate(${t.turn})">${i < k ? '✓' : i + 1}</text></g>`).join('');
+    groups.select.setAttribute('transform', at(t));
+    return;
+  }
+  if (!t) { if (groups.select.innerHTML) groups.select.innerHTML = ''; return; }
+  const p = placeOf(t), [w, h] = SIZE[t.kind].map(v => v + 7);
+  // the handle sits on the side that looks to the middle of the table
+  const sides = [[w + 34, 0], [0, h + 34], [-w - 34, 0], [0, -h - 34]].map(([a, b]) => [a, b, ...turnBy(a, b, p.turn)]);
+  if (!drag) t.side = showSelection.side = sides.map((s, n) => [Math.hypot(p.x * 1000 + s[2] - 150, p.y * 1000 + s[3]), n])
+    .sort((a, b) => (t.kind === 'belt' ? (a[1] % 2 ? 0 : 900) - (b[1] % 2 ? 0 : 900) : 0) + a[0] - b[0])[0][1];
+  const [a, b] = sides[showSelection.side || 0];
+  groups.select.innerHTML = `<rect class="chosen" x="${-w}" y="${-h}" width="${2 * w}" height="${2 * h}" rx="6"/>
+    <path class="chosen" d="M${a && Math.sign(a) * w} ${-(b && Math.sign(b) * h)}L${a} ${-b}"/><circle class="handle" data-turn="1" cx="${a}" cy="${-b}" r="15"/>`;
+  groups.select.setAttribute('transform', at(p));
+}
+
+// ---- changing it
+const past = [], future = [];
+const picture = () => ({ layout: { sheets: state.table.sheets.map(({ n, x, y, turn, height, name }) => ({ n, x, y, turn, height, name })),
+  belts: state.table.belts.map(({ n, x, y, turn, sensor, markers, name }) => ({ n, x, y, turn, sensor, markers, name })),
+  parts: state.table.parts.map(({ n, x, y, turn, colour, shape }) => ({ n, x, y, turn, colour, shape })) }, taught: state.taught });
+function change(what, values) {     // every change of the table goes through here, so that it can be undone
+  if (!state || Date.now() - lastState > 4000) return toast('Not connected to the simulator. Is the simulation running (not paused) in Webots?', true);
+  $('toast').style.display = 'none';
+  past.push(picture()); if (past.length > 60) past.shift();
+  future.length = 0;
+  send(what, values);
+}
+function tableStep(from, to) {
+  if (!from.length || !state) return;
+  to.push(picture()); hold.clear();
+  send('layout', from.pop());
+}
+$('tableundo').onclick = () => tableStep(past, future);
+$('tableredo').onclick = () => tableStep(future, past);
+function putThere(t, p) {
+  const key = keyOf(t.kind, t.n);
+  hold.set(key, { ...p, until: Date.now() + (state.running || state.moving ? 8000 : 1500) });
+  change('place', { kind: t.kind, n: t.n, x: p.x, y: p.y, turn: p.turn, teach: $('reteach').checked });
+  showTable();
+}
+function tableError() {             // the simulator refused the last change
+  hold.clear(); past.pop(); groups.ghost.innerHTML = '';
+}
+function select(key) {
+  selected = key; $('thing').dataset.was = '';
+  if (key !== 'point') { pointAt = null; groups.point.style.display = 'none'; }
+  for (const [k, one] of things) one.g.classList.toggle('sel', k === key);
+  if (state && state.table) { showSelection(); showThing(); }
+}
+
+// ---- dragging
+const inPlan = e => {
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(plan.getScreenCTM().inverse());
+  return [p.x / 1000, -p.y / 1000];
+};
+const onTable = (x, y) => x > -0.33 && x < 0.65 && y > -0.43 && y < 0.43;
+const snap = (v, step, e) => e.altKey ? +v.toFixed(4) : Math.round(v / step) * step;
+const spot = d => [d.x, d.y, d.turn].join();
+const refused = d => d.answered === spot(d) && d.why;     // only an answer for the very place it was dropped at counts
+function ask() {                    // may it lie there? The simulator knows; the answer colours the dragged object
+  if (Date.now() - tryAt < 60) { clearTimeout(ask.later); ask.later = setTimeout(ask, 70); return; }
+  if (!drag) return;
+  tryAt = Date.now(); drag.seq = ++trySeq; drag.asked = spot(drag);
+  send('try', { seq: trySeq, kind: drag.kind, n: drag.n, x: drag.x, y: drag.y, turn: drag.turn });
+}
+function tried(m) {
+  if (!drag || m.seq !== drag.seq) return;
+  drag.why = m.why; drag.answered = drag.asked; planNews(m.why);
+  if (drag.add) groups.ghost.classList.toggle('bad', !!m.why); else showTable();
+}
+const planNews = (text = '', good) => { $('planmsg').textContent = text; $('planmsg').classList.toggle('good', !!good); };
+plan.addEventListener('pointerdown', e => {
+  if (e.button || !state || !state.table || state.touch) return;
+  plan.focus({ preventScroll: true });
+  const [x, y] = inPlan(e), t = chosenThing();
+  if (e.target.closest('[data-turn]') && t) {
+    const p = placeOf(t);
+    drag = { key: selected, kind: t.kind, n: t.n, x: p.x, y: p.y, turn: p.turn, from: p.turn - Math.atan2(y - p.y, x - p.x) * 180 / Math.PI, turning: true };
+  } else {
+    const g = e.target.closest('[data-thing]');
+    if (!g) {
+      if (x > -0.3 && x < 0.6 && Math.abs(y) < 0.4) {
+        select('point'); pointAt = [snap(x, 0.005, e), snap(y, 0.005, e)];
+        groups.point.style.display = ''; groups.point.setAttribute('transform', `translate(${pointAt[0] * 1000} ${-pointAt[1] * 1000})`);
+        showThing();
+      } else select(null);
+      return;
+    }
+    const thing = tableThings().find(one => keyOf(one.kind, one.n) === g.dataset.thing), p = placeOf(thing);
+    if (selected !== g.dataset.thing) select(g.dataset.thing);
+    drag = { key: g.dataset.thing, kind: thing.kind, n: thing.n, x: p.x, y: p.y, turn: p.turn, dx: x - p.x, dy: y - p.y, startX: e.clientX, startY: e.clientY };
+  }
+  plan.setPointerCapture(e.pointerId);
+});
+plan.addEventListener('pointermove', e => {
+  const [x, y] = inPlan(e);
+  $('where').textContent = onTable(x, y) ? `x ${x.toFixed(3)}  y ${y.toFixed(3)} m` : '';
+  if (!drag || drag.add) return;
+  if (drag.turning) drag.turn = tidy(snap(drag.from + Math.atan2(y - drag.y, x - drag.x) * 180 / Math.PI, 5, e));
+  else {
+    if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 4) return;
+    drag.x = +snap(x - drag.dx, 0.005, e).toFixed(4); drag.y = +snap(y - drag.dy, 0.005, e).toFixed(4);
+  }
+  drag.moved = true; showTable(); ask();
+});
+function endDrag(e) {
+  if (!drag || drag.add) return;
+  const d = drag, t = tableThings().find(one => keyOf(one.kind, one.n) === d.key);
+  drag = null; clearTimeout(ask.later);
+  if (e.type === 'pointerup' && d.moved && t && !same(d, t)) {
+    if (refused(d)) toast(d.why, true); else putThere(t, { x: d.x, y: d.y, turn: d.turn });
+  }
+  planNews(); showTable();
+}
+for (const type of ['pointerup', 'pointercancel']) plan.addEventListener(type, endDrag);
+plan.addEventListener('pointerleave', () => { $('where').textContent = ''; });
+
+// ---- adding: drag from the shelf, or a click for the first free place
+const ADD_TURN = { sheet: 0, belt: 180, part: 0 };
+$('shelf').innerHTML = `<button data-add="sheet"><svg viewBox="-112 -112 224 224">${DRAWING.sheet({})}</svg>Sheet</button>
+  <button data-add="belt"><svg viewBox="-420 -115 800 230">${DRAWING.belt({})}</svg>Conveyor</button>`
+  + ['square', 'circle'].flatMap(shape => Object.keys(COLOUR).map(colour =>
+    `<button data-add="part:${colour}:${shape}" class="small" aria-label="${colour} ${shape}" title="${colour} ${shape}"><svg viewBox="-19 -19 38 38">${partShape(shape, colour)}</svg></button>`)).join('');
+$('shelf').addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-add]');
+  if (!b || b.disabled || e.button || !state || !state.table || state.touch) return;
+  const [kind, colour, shape] = b.dataset.add.split(':');
+  drag = { add: true, kind, colour, shape, n: null, x: 9, y: 9, turn: ADD_TURN[kind], startX: e.clientX, startY: e.clientY };
+  b.setPointerCapture(e.pointerId);
+});
+$('shelf').addEventListener('pointermove', e => {
+  if (!drag || !drag.add) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 6) return;
+  drag.moved = true;
+  const [x, y] = inPlan(e);
+  if (!onTable(x, y)) { groups.ghost.innerHTML = ''; drag.x = 9; return; }
+  drag.x = +snap(x, 0.005, e).toFixed(4); drag.y = +snap(y, 0.005, e).toFixed(4);
+  if (!groups.ghost.innerHTML) groups.ghost.innerHTML = DRAWING[drag.kind](drag);
+  groups.ghost.setAttribute('transform', at(drag));
+  for (const word of groups.ghost.querySelectorAll('.upright')) word.setAttribute('transform', `rotate(${drag.turn})`);
+  ask();
+});
+function dropNew(e) {
+  if (!drag || !drag.add) return;
+  const d = drag;
+  drag = null; clearTimeout(ask.later); planNews(); groups.ghost.classList.remove('bad');
+  const there = d.moved && d.x < 9;
+  if (e.type !== 'pointerup' || (d.moved && !there) || (there && refused(d))) {
+    groups.ghost.innerHTML = '';
+    if (there && refused(d) && e.type === 'pointerup') toast(d.why, true);
+    return;
+  }
+  change('add', { kind: d.kind, colour: d.colour, shape: d.shape, ...(there ? { x: d.x, y: d.y, turn: d.turn } : {}) });
+  setTimeout(() => { groups.ghost.innerHTML = ''; }, 1500);
+}
+for (const type of ['pointerup', 'pointercancel']) $('shelf').addEventListener(type, dropNew);
+$('shelf').addEventListener('keydown', e => {
+  const b = e.target.closest('[data-add]');
+  if (!b || (e.key !== 'Enter' && e.key !== ' ') || e.repeat) return;
+  e.preventDefault();
+  const [kind, colour, shape] = b.dataset.add.split(':');
+  change('add', { kind, colour, shape });
+});
+function viewFound(m) {
+  if ($('viewline') && selected === keyOf(m.what, m.n)) {
+    $('viewline').dataset.line = m.line;
+    $('viewline').innerHTML = `<p class="hint" style="margin-top:6px">All four markers are visible from here. A program has to go there before <code>robot.vision_pick("${esc(m.name)}")</code>.</p>
+      <button data-do="viewcode">Into the program</button>`;
+  }
+}
+function added(m) { groups.ghost.innerHTML = ''; setTimeout(() => select(keyOf(m.what, m.n)), 150); }
+
+// ---- keys
+function moveBy(dx, dy, dturn) {
+  const t = chosenThing();
+  if (!t) return;
+  const p = placeOf(t);
+  putThere(t, { x: +(p.x + dx).toFixed(4), y: +(p.y + dy).toFixed(4), turn: tidy(p.turn + dturn) });
+}
+const removeChosen = () => { const t = chosenThing(); if (t) { change('remove', { kind: t.kind, n: t.n }); select(null); } };
+document.addEventListener('keydown', e => {
+  if (document.body.dataset.tab !== 'workspace' || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? tableStep(future, past) : tableStep(past, future); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); return tableStep(future, past); }
+  if (e.ctrlKey || e.metaKey || e.target !== plan) return;
+  const step = e.shiftKey ? 0.001 : 0.005, way = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (way) { e.preventDefault(); moveBy(way[0] * step, way[1] * step, 0); }
+  else if (e.key === 'r' || e.key === 'R') moveBy(0, 0, e.key === 'r' ? 15 : -15);
+  else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeChosen(); }
+  else if (e.key === 'Escape') select(null);
+});
+
+// ---- the card of the chosen object
+const partButtons = () => state.table.parts.map(t => `<button class="part" data-part="${t.n}" title="Put part ${t.n} on this sheet, at a random place">
+  <svg viewBox="-19 -19 38 38" width="20" height="20">${partShape(t.shape, t.colour)}</svg></button>`).join('');
+const aboveLine = (x, y, yaw) => `robot.move(PoseObject(${fix(x, 3)}, ${fix(y, 3)}, 0.150, 0.0, 1.57, ${fix(yaw, 2)}))`;
+const jawsTurn = t => {             // the smallest turn of the gripper that fits a square part; a round one needs none
+  const base = Math.atan2(t.y, t.x) * 180 / Math.PI;
+  return t.shape === 'circle' ? rad(base) : rad(base + ((tidy(t.turn - base) + 45) % 90 + 90) % 90 - 45);
+};
+const workspaceCard = (t, what) => `<h3>Workspace for the camera</h3><div class="row"><button data-do="look" class="main">Look at it with the camera</button></div><div id="viewline"></div>
+  <p id="offtext" style="margin:8px 0 0"></p>
+  <div class="row" style="margin-top:8px"><label>Name <input id="wsname" value="${esc(t.workspace)}" maxlength="30" style="width:130px" aria-label="Name of the workspace"></label></div>
+  <div class="row"><button data-do="touch">Touch the four markers</button><button data-do="teach" title="The simulator takes the true places of the markers. A real robot can't do that.">Teach at once</button></div>
+  <div id="touchresult"></div>${what}`;
+function showThing() {
+  const touching = !!state.touch;
+  $('touchcard').hidden = !touching; $('thing').hidden = touching;
+  if (touching) return showTouch();
+  const t = chosenThing(), box = $('thing'), typing = box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+  const key = !t ? selected === 'point' ? 'point' + pointAt : 'none' : JSON.stringify([selected, t.pushed, t.workspace, t.markers, t.kind === 'sheet' && state.table.parts.map(p => p.colour + p.shape)]);
+  if (box.dataset.was !== key) {
+    if (typing && box.dataset.was) return;
+    box.dataset.was = key;
+    const fields = `<div class="row"><label>x <input class="num" data-field="x" inputmode="decimal"> m</label><label>y <input class="num" data-field="y" inputmode="decimal"> m</label>
+      <label>turn <input class="num" data-field="turn" inputmode="decimal"> °</label></div>`;
+    const remove = '<div class="row"><button data-do="turn">Turn by 90°</button><button data-do="remove" class="danger push">Remove</button></div>';
+    box.innerHTML = t && t.kind === 'sheet' ? `<h2>Sheet ${t.n}</h2>${fields}${remove}
+        <h3>Put a part on it</h3><div class="row">${partButtons() || '<span class="hint">There are no parts. Add some from the shelf.</span>'}</div>
+        ${workspaceCard(t, `<div class="row" style="margin-top:8px"><button data-do="push">${t.pushed ? 'Put it back in its place' : 'Bump it a few millimetres'}</button></div>
+        <p class="hint">After a bump the robot still believes the old place, so camera picks land beside the parts. Touch the markers again to correct it.</p>`)}`
+      : t && t.kind === 'belt' ? `<h2>Conveyor ${t.n}</h2>${fields}${remove}
+        <h3>Try the belt</h3><div class="row"><button data-do="run" class="main">Run</button><button data-do="back">Backward</button><button data-do="halt">Stop</button>
+          <label>at <select id="beltspeed"><option>25</option><option selected>50</option><option>100</option></select> %</label></div>
+        <div class="row"><button data-do="beltpart">Put the next part on it</button><button data-do="tosensor">Run until a part is at the sensor</button></div><p id="belttext" style="margin:8px 0 0"></p>
+        ${t.markers === false ? `<h3>Workspace for the camera</h3><div class="row"><button data-do="clips">Clip the four markers on</button></div>
+          <p class="hint">The markers make the place at the sensor a workspace, so <code>robot.vision_pick</code> works on the belt.</p>`
+          : workspaceCard(t, '<div class="row" style="margin-top:8px"><button data-do="unclip">Take the markers off</button></div>')}
+        <h3>IR sensor</h3><div class="row"><label>from the belt's middle <input class="num" data-sensor="1" inputmode="decimal"> m</label></div>
+        <p class="hint">In a program it is <code>ConveyorID.ID_${t.n}</code>: the ${t.n > 1 ? 'second' : 'first'} <code>robot.set_conveyor()</code> activates it. Its IR sensor
+          is on <code>PinID.${t.pin}</code>: HIGH while the belt is empty, LOW while a part is in front of the sensor.</p>`
+      : t ? `<h2>Part ${t.n}: ${t.colour} ${t.shape}</h2>${fields}${remove}
+        <h3>Robot</h3><div class="row"><button data-do="above">Move the gripper above it</button><button data-do="abovecode">Into the program</button></div>`
+      : selected === 'point' ? `<h2>Point on the table</h2><p style="margin:0 0 8px">x <b>${pointAt[0].toFixed(3)}</b> m, y <b>${pointAt[1].toFixed(3)}</b> m, seen from the robot's base</p>
+        <div class="row"><button data-do="above">Move the gripper above it</button><button data-do="abovecode">Into the program</button></div>
+        <p class="hint">The gripper goes to 15 cm above the table and points straight down.</p>`
+      : `<h2>Nothing chosen</h2><p class="hint" style="margin-top:0">Drag an object to move it. Drag the round handle to turn it. Click the bare table for the coordinates of a point.</p>
+        <p class="hint"><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> move by 5 mm (with <kbd>Shift</kbd> 1 mm), <kbd>R</kbd> turns by 15°, <kbd>Delete</kbd> removes,
+          <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes. Dragging snaps to 5 mm and 5°; hold <kbd>Alt</kbd> to place freely.</p>`;
+  }
+  if (!t) return;
+  const p = placeOf(t);
+  for (const input of box.querySelectorAll('[data-field]')) if (document.activeElement !== input)
+    input.value = fix(p[input.dataset.field], input.dataset.field === 'turn' ? 0 : 3);
+  if ($('offtext')) {
+    const off = (state.off || {})[t.workspace], moved = off === null || off > 3;
+    $('offtext').className = moved ? 'amber' : 'hint';
+    $('offtext').textContent = off === undefined ? `The robot does not know the workspace ${t.workspace}.`
+      : off === null ? `The robot believes ${t.workspace} is somewhere else.`
+      : moved ? `The robot believes ${t.workspace} is ${off.toFixed(0)} mm from here. Teach it again.` : `The robot knows this place as ${t.workspace}.`;
+    const found = touchResults.get(selected);
+    $('touchresult').innerHTML = found && found.name === t.workspace && !moved ? found.html : '';
+  }
+  const slide = box.querySelector('[data-sensor]');
+  if (slide && document.activeElement !== slide) slide.value = fix(t.sensor, 2);
+  if (t.kind === 'belt') $('belttext').textContent = (t.running ? `Running ${t.direction < 0 ? 'backward' : 'forward'} at ${t.speed} %` : 'Stopped')
+    + ` · ${t.pin}: ` + (t.part_at_sensor ? 'LOW, a part is at the sensor' : 'HIGH, no part at the sensor');
+}
+$('thing').addEventListener('change', e => {
+  const t = chosenThing();
+  if (e.target.dataset.sensor && t) {
+    const there = parseFloat(e.target.value.replace(',', '.'));
+    return isFinite(there) ? change('sensor', { n: t.n, at: there, teach: $('reteach').checked }) : toast('Type a number.', true);
+  }
+  if (!e.target.dataset.field || !t) return;
+  const value = parseFloat(e.target.value.replace(',', '.')), p = placeOf(t);
+  if (!isFinite(value)) return toast('Type a number.', true);
+  putThere(t, { x: p.x, y: p.y, turn: p.turn, [e.target.dataset.field]: value });
+});
+$('thing').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.dataset.field || e.target.dataset.sensor)) e.target.blur(); });
+$('thing').addEventListener('click', e => {
+  const b = e.target.closest('[data-do]'), t = chosenThing();
+  if (!b) return;
+  const what = b.dataset.do, [x, y, yaw] = t ? [t.x, t.y, t.kind === 'part' ? jawsTurn(t) : 0] : pointAt ? [...pointAt, Math.atan2(pointAt[1], pointAt[0])] : [];
+  if (what === 'above') send('go_to_pose', { pose: [x, y, 0.15, 0, 1.5708, yaw] });
+  else if (what === 'abovecode') { addLine(aboveLine(x, y, yaw)); showTab('program'); }
+  else if (!t) return;
+  else if (what === 'remove') removeChosen();
+  else if (what === 'turn') moveBy(0, 0, 90);
+  else if (what === 'look') send('look_at', { kind: t.kind, n: t.n });
+  else if (what === 'touch') change('touch_start', { kind: t.kind, n: t.n, name: $('wsname').value });
+  else if (what === 'clips' || what === 'unclip') change('clips', { n: t.n, on: what === 'clips' });
+  else if (what === 'tosensor') send('belt', { n: t.n, on: true, speed: +$('beltspeed').value, to_sensor: true, backward: t.sensor < 0 });
+  else if (what === 'viewcode') { addLine($('viewline').dataset.line); showTab('program'); }
+  else if (what === 'teach') change('teach', { kind: t.kind, n: t.n, name: $('wsname').value });
+  else if (what === 'push') change('push_sheet', { n: t.n });
+  else if (what === 'run') send('belt', { n: t.n, on: true, speed: +$('beltspeed').value });
+  else if (what === 'back') send('belt', { n: t.n, on: true, speed: +$('beltspeed').value, backward: true });
+  else if (what === 'halt') send('belt', { n: t.n, on: false });
+  else if (what === 'beltpart') change('belt_part', { n: t.n });
+});
+$('clearsheet').onclick = () => change('clear_sheet');
+$('jaws').onclick = () => change('between_jaws');
+$('reteach').checked = localStorage.getItem('ned2.reteach') !== 'no';
+$('reteach').onchange = () => localStorage.setItem('ned2.reteach', $('reteach').checked ? 'yes' : 'no');
+
+// ---- teaching a workspace by touching its four markers
+const touchResults = new Map();     // "sheet:1" -> { name, html }: how exactly it was touched
+$('touchsave').onclick = () => send('touch_save');
+$('touchback').onclick = () => send('touch_back');
+$('touchnear').onclick = () => send('touch_near');
+$('touchcancel').onclick = () => { past.pop(); send('touch_cancel'); };
+function showTouch() {
+  const m = state.touch, k = Math.min(m.k, 3), [dx, dy, dz] = m.tip.map((v, i) => (v - m.marker[i]) * 1000);
+  if (selected !== keyOf(m.kind, m.n)) select(keyOf(m.kind, m.n));
+  $('touchtitle').textContent = `Teach ${m.name}: marker ${k + 1} of 4`;
+  $('touchtext').textContent = dz > 2.5 ? `Move the tip over the middle of marker ${k + 1}, then down with z − until it touches.`
+    : Math.hypot(dx, dy) > 2 ? 'The tip is low enough. Move it to the middle of the rings.' : 'The tip is on the marker. Save it.';
+  const black = m.kind === 'belt' ? k === 0 : k > 0;         // the centre of the first marker differs from the other three
+  const look = m.kind + black;
+  if ($('touchrings').dataset.was !== look) {
+    $('touchrings').dataset.was = look;
+    $('touchrings').innerHTML = `<circle r="15" fill="${m.kind === 'belt' ? '#23262d' : '#fff'}"/><circle r="11" fill="none" stroke="${m.kind === 'belt' ? '#e8eaed' : '#1d2027'}" stroke-width="3"/><circle r="5" fill="${black ? '#1d2027' : '#fff'}" stroke="${m.kind === 'belt' ? '#e8eaed' : '#1d2027'}" stroke-width="1.6"/>`;
+  }
+  const far = Math.max(1, Math.hypot(dx, dy) / 18);          // off the picture: keep the cross at its edge
+  $('touchtip').setAttribute('transform', `translate(${(dx / far).toFixed(2)} ${(-dy / far).toFixed(2)})`);
+  $('touchheight').setAttribute('transform', `translate(0 ${-Math.max(-2, Math.min(28, dz)).toFixed(2)})`);
+  $('touchup').textContent = fix(Math.max(0, dz), 1) + ' mm';
+  $('touchsave').textContent = `Save marker ${k + 1}`;
+  $('touchsave').disabled = state.moving || dz > 15; $('touchback').disabled = !m.k || state.moving;
+}
+function touched(m) {
+  const most = Math.max(...m.off), word = most <= 2 ? 'Good: camera picks will land on the part.' : most <= 5 ? 'Usable, but picks land up to this far beside the part.' : 'Too far. Touch the markers again.';
+  touchResults.set(keyOf(m.what, m.n), { name: m.name, most, html: `<p class="${most <= 2 ? 'good' : 'amber'}" style="margin:8px 0 0"><b>${esc(m.name)} is taught.</b> Markers 1 to 4 were touched ${m.off.map(v => v.toFixed(1)).join(', ')} mm beside their centres. ${word}</p>` });
+  $('thing').dataset.was = '';
+}
+
+// ---------------------------------------------------------------- the real robot
+$('realip').value = localStorage.getItem('ned2.realip') || localStorage.getItem('ned2.mirrorip') || '';
+const real = (what, values) => send('real', { what, ...values });
+$('realcheck').onclick = () => { localStorage.setItem('ned2.realip', $('realip').value.trim()); real('about', { address: $('realip').value }); };
+$('realip').addEventListener('keydown', e => { if (e.key === 'Enter') $('realcheck').click(); });
+$('realclose').onclick = () => real('close');
+const TOOLS = { NONE: 'no tool', GRIPPER_1: 'Gripper 1 (standard)', GRIPPER_2: 'Gripper 2 (large)', GRIPPER_3: 'Gripper 3 (adaptive)', GRIPPER_4: 'Gripper 4', ELECTROMAGNET_1: 'electromagnet', VACUUM_PUMP_1: 'vacuum pump' };
+function usedNames(text) {          // the workspaces and saved positions a program names in quotes
+  const bare = text.replace(/#[^\n]*/g, ''), find = pattern => new Set([...bare.matchAll(pattern)].map(m => m[1]));
+  const ws = find(/\b(?:vision_pick|detect_object|move_to_object|get_target_pose_from_cam|get_target_pose_from_rel|get_workspace_ratio|get_workspace_points)\(\s*(?:workspace_name\s*=\s*)?["']([^"']+)["']/g);
+  for (const name of find(/\bframe\s*=\s*["']([^"']+)["']/g)) if (name !== 'TCP' && name !== 'world') ws.add(name);
+  return { workspaces: ws, poses: find(/\bget_pose_saved\(\s*["']([^"']+)["']/g) };
+}
+const apart = (p, q) => p && q ? Math.max(...p.map((a, i) => Math.hypot(...a.map((v, k) => v - q[i][k])))) * 1000 : null;
+function put(box, html) { if (box.dataset.was !== html) { box.dataset.was = html; box.innerHTML = html; } }
+function showReal() {
+  if (document.body.dataset.tab !== 'real') return;
+  const r = state.real, info = r.info, idle = !r.busy && !state.on_real, used = usedNames(code.value);
+  $('realcheck').disabled = !!r.busy; $('realclose').disabled = !info && !r.busy;
+  $('realtext').textContent = r.text; $('realtext').className = r.bad ? 'bad' : '';
+  put($('realinfo'), !info ? '' : [
+    [info.tool === 'GRIPPER_1', `tool: ${TOOLS[info.tool] || esc(info.tool)}${info.tool === 'GRIPPER_1' ? '' : '. The simulator has Gripper 1, so heights and grips can differ'}`],
+    [!info.calibrate, info.calibrate ? 'the motors need a calibration: the program does it when it calls calibrate_auto()' : 'motors calibrated'],
+    [!info.fault, info.fault ? 'the robot reports: ' + esc(info.fault) : 'no fault reported'],
+  ].map(([good, text]) => `<span class="chip ${good ? 'yes' : 'no'}" style="padding-right:10px">${text}</span>`).join('') + `<button data-real="tool" ${idle ? '' : 'disabled'}>Find the tool</button>`
+    + (info.freedrive && !r.touch ? `<button data-real="driveoff" ${idle ? '' : 'disabled'}>Switch freedrive off</button>` : ''));
+
+  // one row for each workspace of the simulated table or of the program
+  const here = new Map([...state.table.sheets.map(t => [t.workspace, 'Sheet ' + t.n]), ...state.table.belts.filter(t => t.markers).map(t => [t.workspace, 'Conveyor ' + t.n])]);
+  const names = [...here.keys(), ...[...used.workspaces].filter(n => !here.has(n))], off = idle && !r.touch ? '' : 'disabled';
+  put($('realrows'), names.map(n => {
+    const there = info && info.workspaces[n], mm = there ? apart(there, (state.taught || {})[n]) : null;
+    const how = !info ? 'Connect first.' : there
+      ? mm === null ? 'The robot knows it. The simulator has nothing with this name.' : mm <= 15 ? `The robot knows it, ${mm.toFixed(0)} mm from its place in the simulator. That is close enough: the camera uses the robot's own workspace.`
+        : `The robot has it ${mm.toFixed(0)} mm away from its place in the simulator. Copy it into the simulator and test your program again, or lay it out and teach it again.`
+      : here.has(n) ? 'The robot does not know it yet. Click 1 to 4: the tip shows where each marker belongs. Lay the markers there, then teach it.' : 'Your program uses this name, but neither the simulator nor the robot has it.';
+    const corners = there || here.has(n) ? 'Show marker ' + [0, 1, 2, 3].map(k => `<button class="corner" data-real="point" data-name="${esc(n)}" data-k="${k}" title="The tip moves to 3 cm above marker ${k + 1}" ${off}>${k + 1}</button>`).join(' ') : '';
+    return `<tr><td><b>${esc(n)}</b><br><span class="hint">${here.get(n) || ''}${used.workspaces.has(n) ? (here.has(n) ? ', ' : '') + 'used in your program' : ''}</span></td><td class="how">${how}</td>
+      <td class="do">${!info ? '' : `<div class="row">${corners}</div><div class="row" style="margin-top:6px"><button data-real="teach" data-name="${esc(n)}" ${off}>${there ? 'Teach it again' : 'Teach it on the robot'}</button>${mm === null && !there || mm !== null && mm <= 3 ? '' : `<button data-real="copy" data-name="${esc(n)}" ${off}>Copy into the simulator</button>`}</div>`}</td></tr>`;
+  }).join('') || '<tr><td class="hint">There is no sheet or conveyor with markers on the simulated table.</td></tr>');
+  const others = info ? Object.keys(info.workspaces) : [];
+  put($('realothers'), !others.length ? '' : `<span>The robot knows ${others.length === 1 ? 'one workspace' : others.length + ' workspaces'}:</span>` + others.map(n => here.has(n) ? `<span class="chip" style="padding-right:10px">${esc(n)}</span>`
+    : `<span class="chip pose">${esc(n)} <button data-real="copy" data-name="${esc(n)}" ${off}>Copy into the simulator</button></span>`).join('') + `<button data-real="copyall" ${off}>Copy all into the simulator</button>`);
+
+  // teaching by hand on the robot
+  const box = $('realtouch'), k = r.touch ? Math.min(r.touch.k, 3) : 0;
+  box.hidden = !r.touch;
+  if (r.touch) put(box, `<h2>Teach ${esc(r.touch.name)} on the robot: marker ${k + 1} of 4</h2>
+    <p style="margin:0 0 8px">${r.touch.tool === 'NONE' ? 'No tool is fitted, so use Niryo\'s <b>calibration pin</b>.' : 'The gripper is closed, and its tip does the touching. For the best result take the gripper off, fit Niryo\'s <b>calibration pin</b>, click “Find the tool” and start again.'}
+      Freedrive is on: hold the arm and move it by hand. Set the tip on the middle of <b>marker ${k + 1}</b>, keep it still, and save.
+      ${k ? 'Go round clockwise, seen from above.' : 'Marker 1 is the one whose centre looks different from the other three.'}</p>
+    <div class="row"><button data-real="save" class="main" ${idle ? '' : 'disabled'}>Save marker ${k + 1}</button><button data-real="back" ${idle && k ? '' : 'disabled'}>Back one marker</button><button data-real="cancel" class="push" ${idle ? '' : 'disabled'}>Cancel</button></div>`);
+
+  // is everything ready?
+  const checks = [[info ? 'yes' : 'no', info ? `The robot at ${esc(r.address)} answers` : 'Connect to the robot (step 1)'],
+    [goodRun && goodRun === code.value ? 'yes' : 'maybe', goodRun && goodRun === code.value ? 'This program ran in the simulator without an error' : 'This program has not run in the simulator yet, or it was changed since. Run it in the Program tab first']];
+  if (info) {
+    for (const n of used.workspaces) checks.push(info.workspaces[n] ? ['yes', `The robot knows the workspace ${esc(n)}`] : ['no', `The robot does not know the workspace ${esc(n)} (step 2)`]);
+    for (const n of used.poses) checks.push((info.poses || []).includes(n) ? ['yes', `The robot knows the saved position ${esc(n)}` + (state.poses.includes(n) ? '' : `, the simulator does not<button data-real="takepose" data-name="${esc(n)}" ${idle ? '' : 'disabled'}>Copy it into the simulator</button>`)]
+      : ['no', `The robot does not know the saved position ${esc(n)}` + (state.poses.includes(n) ? `<button data-real="pose" data-name="${esc(n)}" ${idle ? '' : 'disabled'}>Copy it to the robot</button>` : '')]);
+  }
+  put($('realchecks'), checks.map(([c, text]) => `<li class="${c}">${text}</li>`).join(''));
+  const ready = idle && !running && !r.touch && checks.every(c => c[0] !== 'no') && $('realsafe').checked;
+  $('realrun').disabled = $('realstep').disabled = !ready;
+  $('realstop').disabled = !state.on_real;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-real]');
+  if (!b || b.disabled) return;
+  const { real: what, name, k } = b.dataset;
+  if (what === 'tool') real('tool');
+  else if (what === 'driveoff') real('freedrive', { on: false });
+  else if (what === 'point') real('point', { name, k: +k });
+  else if (what === 'teach') real('touch_start', { name });
+  else if (what === 'copy') change('copy_cell', { names: [name] });
+  else if (what === 'copyall') change('copy_cell');
+  else if (what === 'pose') real('pose', { name });
+  else if (what === 'takepose') real('take_pose', { name });
+  else real('touch_' + what);       // save, back, cancel
+});
+function copied(m) {
+  const done = m.names.length ? `Copied ${m.names.join(', ')}. The simulated markers are at most ${m.error.toFixed(1)} mm from the real ones.` : '';
+  toast([done, m.left_out.length ? 'Not copied: ' + m.left_out.join('; ') + '.' : ''].filter(Boolean).join(' '), !m.names.length);
+  if (!m.names.length) past.pop();
+}
+function runReal(step) {
+  start(step, { real: true, speed: +$('realspeed').value, follow: $('realfollow').checked });
+  $('realsafe').checked = false;    // asked again before every run
+  showTab('program');
+}
+$('realrun').onclick = () => runReal(false);
+$('realstep').onclick = () => runReal(true);
+$('realstop').onclick = () => send('stop');
+$('realsafe').onchange = showReal;
+
+// ---- layouts in files
+let openLayout = '';
+function showLayouts(m) {
+  const group = (title, names, mark) => names && names.length ? `<optgroup label="${title}">` + names.map(n => `<option value="${mark}${esc(n)}">${esc(n)}</option>`).join('') + '</optgroup>' : '';
+  $('layouts').innerHTML = '<option value="">Open a layout…</option>' + group('Your layouts', m.layouts, 'm:') + group('Examples', m.example_layouts, 'e:');
+}
+$('layouts').onchange = () => {
+  const v = $('layouts').value;
+  $('layouts').value = '';
+  if (v) { select(null); change('layout_open', { name: v.slice(2), example: v[0] === 'e' }); }
+};
+function saveLayout() {
+  const name = $('layoutname').value.trim();
+  if (!name) { $('layoutname').focus(); return toast('Give the layout a name first (the field next to Save), then save again.', true); }
+  send('layout_save', { name, new: name !== openLayout });
+}
+$('savelayout').onclick = saveLayout;
+$('layoutname').addEventListener('keydown', e => { if (e.key === 'Enter') saveLayout(); });
+function layoutSaved(m) { openLayout = $('layoutname').value = m.name; toast(`Saved the layout ${m.name} in ${m.folder}`); }
+function layoutOpened(m) { openLayout = m.example ? '' : m.name; $('layoutname').value = m.example ? '' : m.name; toast(`Opened the layout ${m.name}. Every workspace is taught where it lies.`); }
+select(null);
+
 showTab(localStorage.getItem('ned2.tab') || 'robot');
 measure(); paint(); showFile(); help(); controls();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { measure(); paint(); });
 window.addEventListener('resize', scrolled);
 connect();
+
+// ---------------------------------------------------------------- guided lessons
+// A lesson is a list of steps. Each step names a place on the page (a ring is drawn round it, the rest gets darker) and
+// says what to do there. With `done` the lesson goes on by itself as soon as it was really done; otherwise with Next.
+//   tab: the tab it happens in · thing: the object on the table that has to be chosen · at: the element · text
+//   enter(memory): once, when the step begins · done(memory): true when it was done
+const aside = [['red', 'square'], ['green', 'square'], ['blue', 'square'], ['red', 'circle'], ['green', 'circle'], ['blue', 'circle']];
+const partsAt = (x, y, dx, dy) => aside.map(([colour, shape], k) => ({ n: k + 1, x: +(x + dx * k).toFixed(3), y: +(y + dy * k).toFixed(3), turn: 0, colour, shape }));
+const oneSheet = (x, y, turn) => ({ sheets: [{ n: 1, x, y, turn }], belts: [], parts: partsAt(0.0, 0.22, 0.05, 0) });
+const FIRST = { sheets: [{ n: 1, x: 0.28, y: 0, turn: 0 }], belts: [], parts: [{ n: 1, x: 0.315, y: 0.05, turn: 0, colour: 'green', shape: 'circle' }] };
+const jogButton = (axis, sign) => $('jogpose').querySelector(`[data-jog="${axis}"][data-sign="${sign}"]`);
+const inThing = what => $('thing').querySelector(`[data-do="${what}"]`);
+const onPlan = key => things.get(key) && things.get(key).g;
+const touchAway = () => state.touch.tip.map((v, i) => (v - state.touch.marker[i]) * 1000);
+const onSheet = () => state.table.sheets.length && state.table.parts.some(p => Math.hypot(p.x - state.table.sheets[0].x, p.y - state.table.sheets[0].y) < 0.1);
+const runStarts = m => { m.runs = runs; };
+const ranWell = m => runs > m.runs && !state.running && goodRun === code.value;
+const LESSONS = [
+  { id: 'first', title: 'First steps', time: '5 min', about: 'Move the arm, read a position, run a program.', layout: FIRST,
+    code: `from pyniryo import *
+
+robot = NiryoRobot("127.0.0.1")
+robot.calibrate_auto()
+robot.update_tool()
+
+robot.pick(PoseObject(0.315, 0.05, 0.0, 0.0, 1.57, 0.0))
+robot.place(PoseObject(0.15, -0.22, 0.005, 0.0, 1.57, 0.0))
+
+robot.move_to_home_pose()
+robot.close_connection()
+`,
+    steps: [
+      { text: 'Put this window beside the Webots window, so that you see the robot move. The blue ring always shows where to click.' },
+      { tab: 'robot', at: () => jogButton('x', 1), text: '<b>Hold</b> this button until x is more than 0.25 m. x points away from the robot.', done: () => state.tool[0] > 0.25 && !state.moving },
+      { tab: 'robot', at: () => $('down'), text: 'Click. The gripper turns until it points straight down. Most programs pick parts in this direction.', done: () => state.frame !== '' || Math.abs(state.pose[4] - 1.57) < 0.03 && !state.moving },
+      { tab: 'robot', at: () => $('poseline'), text: 'This line tells a program where the tool is now. x, y and z are in <b>metres</b>; roll, pitch and yaw are in <b>radians</b>.' },
+      { tab: 'robot', at: () => $('close'), text: 'Close the gripper.', done: () => !state.open },
+      { tab: 'robot', at: () => $('open'), text: 'Open it again.', done: () => state.open },
+      { tab: 'robot', at: () => $('home'), text: 'Send the arm back to its home position.', done: () => Math.hypot(state.tool[0] - 0.202, state.tool[1], state.tool[2] - 0.146) < 0.01 && !state.moving },
+      { tab: 'program', at: () => $('editor'), text: 'This is a program. The robot carries out one line after the other. This one picks the green disc from the sheet and places it beside the robot.' },
+      { tab: 'program', run: true, at: () => $('run'), text: 'Run the program and watch the robot.', enter: runStarts, done: ranWell },
+      { tab: 'program', at: () => $('editor'), text: 'Now change the place. In the line with <code>robot.place</code> write <b>0.25</b> instead of 0.15. The disc will then lie 10 cm further away from the robot.', done: () => /robot\.place\(\s*PoseObject\(\s*0\.25\s*,/.test(code.value) },
+      { tab: 'program', run: true, at: () => $('run'), text: 'The green disc lies on the sheet again. Run the changed program.', enter: m => { runStarts(m); send('layout', { layout: FIRST }); }, done: ranWell },
+      { text: 'You can now move the arm, read a position and run a program. Lesson 2 shows how the robot learns where a sheet is.' },
+    ] },
+  { id: 'teach', title: 'Teach a workspace', time: '8 min', about: 'Touch the four markers, so that the camera can measure on the sheet.', layout: oneSheet(0.28, 0.0, 10), forget: 'W1',
+    steps: [
+      { tab: 'workspace', at: () => onPlan('sheet:1'), text: 'This is the table from above. Click the white sheet.', done: () => selected === 'sheet:1' },
+      { tab: 'workspace', thing: 'sheet:1', at: () => $('offtext'), text: 'The camera measures inside the four markers of a sheet. For that, the robot has to know where the markers are. Showing it the markers is called <b>teaching a workspace</b>. It does not know this sheet yet.' },
+      { tab: 'workspace', thing: 'sheet:1', at: () => inThing('touch'), text: 'Click. The gripper closes, and its tip will touch one marker after the other.', done: () => !!state.touch },
+      { tab: 'workspace', touch: true, at: () => $('closeup'), text: 'Left: the marker from above, and the tip as a red cross. Right: how high the tip is.<br>The order matters. Marker 1 has a <b>white centre</b>. From there it goes round <b>clockwise</b>.' },
+      { tab: 'workspace', touch: true, at: () => $('touchpad'), also: () => $('closeup'), text: 'Move the tip over the middle of the marker with the x and y buttons. One click is a step of 1 mm. Hold a button to keep moving.', done: () => !state.touch || state.touch.k > 0 || Math.hypot(...touchAway().slice(0, 2)) < 1.5 && !state.moving },
+      { tab: 'workspace', touch: true, at: () => $('touchpad').querySelector('[data-jog=z][data-sign="-1"]'), also: () => $('closeup'), text: 'Now go down with <b>z −</b> until the tip touches the marker.', done: () => !state.touch || state.touch.k > 0 || touchAway()[2] < 1.5 && !state.moving },
+      { tab: 'workspace', touch: true, at: () => $('touchsave'), text: 'Save marker 1. The arm then goes to marker 2.', done: () => !state.touch || state.touch.k > 0 },
+      { tab: 'workspace', touch: true, at: () => $('touchcard'), text: 'Do the same at markers 2, 3 and 4: x and y, then z −, then Save.', done: () => !state.touch && touchResults.has('sheet:1') },
+      { tab: 'workspace', thing: 'sheet:1', at: () => $('touchresult'), text: 'The robot knows the sheet now. The camera can’t be more exact than you were with the four markers. With more than about 5 mm the gripper starts to miss parts.' },
+      { tab: 'workspace', thing: 'sheet:1', at: () => inThing('look'), text: 'Click. The arm moves to a place from which the camera sees all four markers. A program has to go there before every camera pick.', done: () => !!($('viewline') && $('viewline').dataset.line) && !state.moving },
+      { text: 'On the real robot you do the same, but you move the arm by hand (<b>freedrive</b>), and Niryo’s <b>calibration pin</b> takes the place of the gripper. When somebody bumps the sheet, teach it again.' },
+    ] },
+  { id: 'camera', title: 'Pick with the camera', time: '8 min', about: 'Write the two missing lines of a program, and see what happens when the sheet is bumped.', layout: oneSheet(0.28, 0.0, 0),
+    code: `from pyniryo import *
+
+robot = NiryoRobot("127.0.0.1")
+robot.calibrate_auto()
+robot.update_tool()
+
+# go to where the camera sees the sheet, then pick:
+
+
+robot.place(PoseObject(0.15, -0.22, 0.015, 0.0, 1.57, 0.0))
+robot.move_to_home_pose()
+robot.close_connection()
+`,
+    steps: [
+      { tab: 'workspace', thing: 'sheet:1', at: () => $('thing').querySelector('[data-part]'), text: 'Put a part on the sheet: click one of these parts. It lands at a random place.', done: () => onSheet() },
+      { tab: 'workspace', thing: 'sheet:1', at: () => inThing('look'), text: 'Click. The arm moves to a place from which the camera sees all four markers.', enter: () => { const v = $('viewline'); if (v) { v.innerHTML = ''; delete v.dataset.line; } }, done: () => !!($('viewline') && $('viewline').dataset.line) && !state.moving },
+      { tab: 'workspace', thing: 'sheet:1', at: () => inThing('viewcode'), text: 'Put this position into your program.', enter: () => { const at = code.value.indexOf('then pick:\n'); if (at >= 0) code.setSelectionRange(at + 11, at + 11); }, done: () => /the camera sees W1/.test(code.value) },
+      { tab: 'program', at: () => $('commands'), text: 'Now the pick. Choose <b>Camera → pick a part the camera sees</b> from this list.', done: () => /vision_pick\(\s*"W1"/.test(code.value) },
+      { tab: 'program', at: () => $('editor'), text: '<code>vision_pick</code> takes a picture, finds a part between the markers and picks it. It gives back three values: whether a part was <b>found</b>, its <b>shape</b> and its <b>colour</b>.' },
+      { tab: 'program', run: true, at: () => $('run'), text: 'Run the program and watch the robot.', enter: runStarts, done: ranWell },
+      { tab: 'workspace', thing: 'sheet:1', at: () => inThing('push'), text: 'On a real table somebody will bump the sheet sooner or later. Do it now: click.', done: () => chosenThing() && chosenThing().pushed },
+      { tab: 'workspace', thing: 'sheet:1', at: () => onPlan('sheet:1'), text: 'The dashed outline is where the robot still believes the sheet is.' },
+      { tab: 'workspace', thing: 'sheet:1', at: () => $('thing').querySelector('[data-part]'), text: 'Put a part on the sheet again.', done: () => onSheet() },
+      { tab: 'program', run: true, at: () => $('run'), text: 'Run the same program again, and look closely at where the gripper goes down.', enter: runStarts, done: m => runs > m.runs && !state.running },
+      { text: 'The gripper went down beside the part, as far off as the sheet was bumped. Sometimes it still grips, sometimes it misses or hits the part. The program is right. The <b>workspace</b> is not.' },
+      { tab: 'workspace', thing: 'sheet:1', at: () => inThing('teach'), text: 'Teach the workspace again. “Teach at once” is a shortcut of the simulator. On the real robot you touch the four markers.', done: () => { const off = (state.off || {}).W1; return off !== null && off !== undefined && off < 2; } },
+      { tab: 'program', run: true, at: () => $('run'), text: 'There is a new part on the sheet. Run the program once more: now the gripper goes down over the middle of the part.', enter: m => { runStarts(m); const s = state.table.sheets[0]; if (s) { send('clear_sheet'); send('place', { kind: 'part', n: 3, x: s.x + 0.02, y: s.y + 0.03, turn: 30, teach: false }); } }, done: ranWell },
+      { text: 'Remember the order: <b>teach</b> the workspace, move to where the camera <b>sees all four markers</b>, then <b>pick</b>. When picks land beside the parts, check the workspace first.' },
+    ] },
+  { id: 'belt', title: 'Pick from the conveyor', time: '10 min', about: 'The IR sensor stops the belt, and the camera finds the part between the markers.',
+    layout: { sheets: [], belts: [{ n: 1, x: 0.24, y: 0.3, turn: 180, sensor: 0.12, markers: false }], parts: partsAt(-0.22, -0.15, 0, 0.05) },
+    steps: [
+      { tab: 'workspace', at: () => onPlan('belt:1'), text: 'Click the conveyor.', done: () => selected === 'belt:1' },
+      { tab: 'workspace', thing: 'belt:1', at: () => inThing('clips'), text: 'The camera needs four markers here too. Clip them onto the frame of the belt, on both sides of the IR sensor.', done: () => state.table.belts[0] && state.table.belts[0].markers !== false },
+      { tab: 'workspace', thing: 'belt:1', at: () => $('offtext'), text: 'The place between the markers is now a workspace called <b>C1</b>. Here the simulator has taught it at once. On the real robot you touch the four markers, as in lesson 2.' },
+      { tab: 'workspace', thing: 'belt:1', at: () => inThing('beltpart'), text: 'Put a part on the start of the belt.', done: () => state.table.parts.some(p => p.z > 0.05) },
+      { tab: 'workspace', thing: 'belt:1', at: () => inThing('tosensor'), text: 'Let the belt run until the part is in front of the IR sensor.', done: () => state.table.belts[0] && state.table.belts[0].part_at_sensor && !state.table.belts[0].running },
+      { tab: 'workspace', thing: 'belt:1', at: () => $('belttext'), text: 'The sensor gives <b>HIGH</b> while the belt is empty and <b>LOW</b> while a part is in front of it. A program reads it with <code>robot.digital_read(PinID.DI5)</code>.' },
+      { tab: 'workspace', thing: 'belt:1', at: () => inThing('look'), text: 'Move the arm to a place from which the camera sees the four markers on the belt.', done: () => !!($('viewline') && $('viewline').dataset.line) && !state.moving },
+      { tab: 'program', at: () => $('programs'), text: 'Open the example <b>conveyor_camera.py</b> from this list.', done: () => /vision_pick\("C1"\)/.test(code.value) && /run_conveyor/.test(code.value) },
+      { tab: 'program', at: () => $('editor'), text: 'Read the part that starts with <code>while count &lt; 3</code>: run the belt, wait for the sensor, stop the belt, pick with the camera, place by colour.' },
+      { tab: 'program', run: true, at: () => $('run'), text: 'Run the program. The first part is already at the sensor.', enter: runStarts, done: () => state.running },
+      { tab: 'workspace', thing: 'belt:1', at: () => inThing('beltpart'), text: 'The program wants three parts. Put two more on the belt while it runs, and watch the robot sort them by colour.', done: () => !state.running },
+      { text: 'This is the cycle of many real cells: a sensor stops the belt, a camera finds the part, the robot sorts it. On the real robot, put the markers and the sensor in the same places as here, and teach C1.' },
+    ] },
+  { id: 'real', title: 'Take your cell to the real robot', time: '15 min, at the robot', about: 'Connect, teach your workspace on the robot, run your program there. Your table and your program stay as they are.',
+    steps: [
+      { tab: 'real', at: () => $('realip').closest('.row'), text: 'You need a Ned2 that is switched on, and this computer in its network: the robot’s own Wi-Fi or a cable. Type the robot’s IP address, then click <b>Check the robot</b>.', done: () => !!state.real.info },
+      { tab: 'real', at: () => $('realinfo'), text: 'Does the robot know its tool? If it says “no tool”, fit the gripper and click <b>Find the tool</b>.' },
+      { tab: 'real', at: () => $('realrows'), text: 'There is one row for each workspace. Click <b>1</b>: the arm moves to 3 cm above the place of marker 1. Lay marker 1 of your sheet under the tip, then do the same with the others. Keep your hands away while the arm moves.' },
+      { tab: 'real', at: () => $('realrows').querySelector('[data-real=teach]'), text: 'The sheet lies in its place. Now teach it.', done: () => !!state.real.touch },
+      { tab: 'real', at: () => $('realtouch'), text: 'Move the arm by hand. Touch the middle of each marker with the tip and save it. Start at marker 1 and go round clockwise.', done: () => !state.real.touch && !state.real.busy },
+      { tab: 'real', at: () => $('realchecks'), text: 'Every line needs a ✓. A ✗ says what is still missing. A ! means that you should run the program in the simulator first.' },
+      { tab: 'real', at: () => $('realsafe').closest('.row'), text: 'Start slowly. Clear the table, and let one person stand at the robot. Then tick the last box.', done: () => $('realsafe').checked },
+      { tab: 'real', at: () => $('realrun'), run: true, text: 'Run your program. One person watches the robot, one watches this page.', enter: runStarts, done: m => runs > m.runs && !state.running && /\[finished\]\s*$/.test($('out').textContent) },
+      { text: 'Mark the corners of your sheet with tape before the next team comes. At your next turn, lay the sheet back on the tape, let the arm point at markers 1 and 3, and you can run at once.' },
+    ] },
+];
+const lessonsDone = new Set(JSON.parse(localStorage.getItem('ned2.lessonsdone') || '[]'));
+let lesson = null;                  // { lesson, step, memory, at: when the step was done }
+const before = () => JSON.parse(localStorage.getItem('ned2.before') || 'null');
+function showLessons(open) {
+  $('lessons').hidden = !open;
+  if (!open) return;
+  $('invite').hidden = true; localStorage.setItem('ned2.invited', '1');
+  $('lessonlist').innerHTML = LESSONS.map((l, k) => `<li><div><b>${k + 1} · ${l.title}</b> <span class="hint">${l.time}</span>${lessonsDone.has(l.id) ? ' <span class="good">✓ done</span>' : ''}<br>${l.about}</div>
+    <button data-lesson="${k}" ${lessonsDone.has(l.id) ? '' : 'class="main"'}>${lessonsDone.has(l.id) ? 'Again' : 'Start'}</button></li>`).join('');
+  $('putback').hidden = !before();
+}
+function startLesson(k) {
+  if (!state || Date.now() - lastState > 4000) return toast('Not connected to the simulator. Is the simulation running (not paused) in Webots?', true);
+  const l = LESSONS[k];
+  showLessons(false);
+  if (l.layout) {                   // the lesson has a table of its own: keep the student's
+    if (!before()) localStorage.setItem('ned2.before', JSON.stringify({ table: picture(), code: code.value, opened, name: $('progname').value }));
+    if (state.running) send('stop');
+    if (state.mirror.on) send('mirror', { on: false });
+    if (state.touch) send('touch_cancel');
+    if (state.collision) send('clear_collision');
+    select(null); past.length = future.length = 0; touchResults.clear();
+    send('layout', { layout: l.layout }); send('home');
+    if (l.forget) send('delete_workspace', { name: l.forget });
+    $('frame').value = ''; $('frame').dispatchEvent(new Event('change'));
+    if (l.code) { replaceAll(l.code); opened = ''; $('progname').value = ''; localStorage.setItem('ned2.filename', ''); }
+  }
+  lesson = { of: l, step: -1 };
+  setTimeout(() => lesson && lesson.step < 0 && goStep(0), l.layout ? 900 : 0);       // the new table has to arrive first
+}
+function goStep(n) {
+  if (n >= lesson.of.steps.length) return endLesson(true);
+  lesson.step = n; lesson.memory = {}; lesson.at = 0; lesson.shown = '';
+  const s = lesson.of.steps[n];
+  if (s.enter) s.enter(lesson.memory);
+  drawLesson();
+}
+function endLesson(finished) {
+  if (finished) { lessonsDone.add(lesson.of.id); localStorage.setItem('ned2.lessonsdone', JSON.stringify([...lessonsDone])); }
+  const hadTable = lesson.of.layout;
+  lesson = null; $('ring').hidden = $('coach').hidden = true;
+  if (finished) showLessons(true);
+  else if (hadTable) toast('The lesson has ended. “Lessons” → “Put my table and program back” brings back what you had before.');
+}
+function putBack() {
+  const old = before();
+  if (!old) return;
+  send('layout', old.table); replaceAll(old.code);
+  opened = old.opened || ''; $('progname').value = old.name || ''; localStorage.setItem('ned2.filename', opened);
+  localStorage.removeItem('ned2.before'); past.length = future.length = 0;
+  showLessons(false); toast('Your table and your program are back.');
+}
+function drawLesson() {             // the ring and the text beside it, many times a second: buttons come and go, pages scroll
+  if (!lesson || lesson.step < 0 || !state) return;
+  const l = lesson.of, s = l.steps[lesson.step], tab = document.body.dataset.tab;
+  let text = s.text, target = null, way = false;
+  if (state.collision) { target = $('clear'); text = 'The arm has hit something and stopped. Clear the collision first.'; way = true; }
+  else if (s.run && state.running) {
+    target = state.on_real ? $('stop') : $('out');
+    text = state.on_real ? 'Your program is running on the robot. Stay clear of the arm. <b>Stop</b> ends the program, but the robot still finishes the command it is in.' : 'Your program is running. Watch the robot in the Webots window.';
+    if (state.on_real && tab !== 'program') { target = $('realstop'); text = text.replace('Stop<', 'Stop the program<'); }
+    if (!state.on_real && tab !== 'program') target = null;
+  }
+  else if (s.tab && tab !== s.tab) { target = $('tabs').querySelector(`[data-tab=${s.tab}]`); text = `Open the tab <b>${target.textContent}</b>.`; way = true; }
+  else if (s.touch && !state.touch && !(s.done && s.done(lesson.memory))) { target = selected === 'sheet:1' ? inThing('touch') : onPlan('sheet:1'); text = 'Click to start touching the markers again.'; way = true; }
+  else if (s.thing && selected !== s.thing && !state.touch) { target = onPlan(s.thing); text = `Click the ${s.thing.startsWith('belt') ? 'conveyor' : 'sheet'} on the table.`; way = true; }
+  else if (s.at) target = s.at();
+  if (s.run && !state.running && !state.collision && runs > lesson.memory.runs && !lesson.at) text += '<br><b class="amber">The program did not run to its end.</b> If it was not you who stopped it, read beside the program what went wrong. Then run it again.';
+  if (s.done && !lesson.at && !state.collision) {      // also from another tab: some buttons open the next tab themselves
+    let good = false;
+    try { good = s.done(lesson.memory); } catch (e) { /* the thing it looks at is not there at the moment */ }
+    if (good) { lesson.at = Date.now(); const of = lesson, n = lesson.step; setTimeout(() => lesson === of && lesson.step === n && goStep(n + 1), 900); }
+  }
+  const html = `<div class="steps">${esc(l.title)} · step ${lesson.step + 1} of ${l.steps.length}</div><p>${lesson.at ? '<b class="good">✓ Done</b>' : text}</p>
+    <div class="row">${way || s.done ? (lesson.at ? '' : '<button data-coach="next">Skip this step</button>') : `<button data-coach="next" class="main">${lesson.step + 1 < l.steps.length ? 'Next' : 'Finish'}</button>`}
+      ${lesson.step ? '<button data-coach="back">Back</button>' : ''}<button data-coach="stop" class="push">End the lesson</button></div>`;
+  const coach = $('coach'), ring = $('ring');
+  if (lesson.shown !== html) { lesson.shown = html; coach.innerHTML = html; }
+  coach.hidden = false;
+  let box = target && target.getBoundingClientRect();
+  if (box && s.also && !way) {       // one ring round two things
+    const b = s.also().getBoundingClientRect(), left = Math.min(box.left, b.left), top = Math.min(box.top, b.top);
+    box = new DOMRect(left, top, Math.max(box.right, b.right) - left, Math.max(box.bottom, b.bottom) - top);
+  }
+  const W = innerWidth, H = innerHeight;
+  if (!box || !box.width) { ring.hidden = true; putAt(coach, (W - coach.offsetWidth) / 2, Math.max(70, (H - coach.offsetHeight) / 2)); return; }
+  const key = lesson.step + (way ? text : '');
+  if (lesson.scrolled !== key) { lesson.scrolled = key; if (box.top < 60 || box.bottom > H - 10) { target.scrollIntoView({ block: 'center' }); return; } }
+  const r = { x: box.left - 7, y: box.top - 7, w: box.width + 14, h: box.height + 14 }, w = coach.offsetWidth, h = coach.offsetHeight, gap = 14;
+  ring.hidden = false;
+  Object.assign(ring.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+  const y = Math.max(10, Math.min(H - h - 10, r.y + r.h / 2 - h / 2)), x = Math.max(10, Math.min(W - w - 10, r.x + r.w / 2 - w / 2));
+  if (s.touch && state.touch && r.x - gap - w > 0) putAt(coach, r.x - gap - w, H - h - 18);     // leaves the whole card for touching free
+  else if (r.y + r.h + gap + h < H) putAt(coach, x, r.y + r.h + gap);
+  else if (r.x + r.w + gap + w < W) putAt(coach, r.x + r.w + gap, y);
+  else if (r.x - gap - w > 0) putAt(coach, r.x - gap - w, y);
+  else if (r.y - gap - h > 0) putAt(coach, x, r.y - gap - h);
+  else putAt(coach, W - w - 18, H - h - 18);
+}
+const putAt = (box, x, y) => { box.style.left = x + 'px'; box.style.top = y + 'px'; };
+setInterval(drawLesson, 120);
+addEventListener('scroll', drawLesson, { passive: true, capture: true });
+addEventListener('resize', drawLesson);
+$('coach').addEventListener('click', e => {
+  const b = e.target.closest('[data-coach]');
+  if (!b || !lesson) return;
+  if (b.dataset.coach === 'stop') endLesson(false);
+  else goStep(Math.max(0, lesson.step + (b.dataset.coach === 'back' ? -1 : 1)));
+});
+$('lessonsbutton').onclick = () => showLessons($('lessons').hidden);
+$('lessonsclose').onclick = () => showLessons(false);
+$('putback').onclick = putBack;
+$('lessonlist').addEventListener('click', e => { const b = e.target.closest('[data-lesson]'); if (b) startLesson(+b.dataset.lesson); });
+$('invitestart').onclick = () => { localStorage.setItem('ned2.invited', '1'); $('invite').hidden = true; startLesson(0); };
+$('inviteno').onclick = () => { localStorage.setItem('ned2.invited', '1'); $('invite').hidden = true; };
+$('invite').hidden = !!localStorage.getItem('ned2.invited');
 </script>
 </body>
 </html>

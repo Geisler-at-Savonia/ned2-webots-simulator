@@ -12,16 +12,19 @@ import sys
 import tempfile
 import threading
 import time
-from math import cos, radians, sin
-
+import traceback
 from pathlib import Path
 
 import numpy as np
 
 import kinematics as arm
+from real_link import RealLink
+from scene import MOST, overlap
 
 AXES = ("x", "y", "z", "roll", "pitch", "yaw")
 MOVES = ("jog_joint", "jog_pose", "home", "gripper", "go_to_pose", "go_to_saved", "point_down")    # dropped while the arm is still moving
+TABLE = ("place", "add", "remove", "layout", "layout_open", "clear_sheet", "between_jaws", "push_sheet", "part", "belt_part", "clips", "sensor", "copy_cell",
+         "teach", "touch_start")
 
 
 def address(robot_name):
@@ -45,6 +48,14 @@ def programs_folder():
     return Path(tempfile.mkdtemp(prefix="ned2_programs_"))
 
 
+def page_sum():
+    """A short sum over the panel's page, so that a browser with an older copy notices it. Same sum as in the page."""
+    total = 0
+    for byte in (Path(__file__).resolve().parents[2] / "plugins" / "robot_windows" / "ned2_panel" / "ned2_panel.html").read_bytes():
+        total = (total * 31 + byte) % 1000003
+    return str(total)
+
+
 class Panel:
     def __init__(self, robot, port, error_type):
         self.robot, self.port, self.RobotError = robot, port, error_type
@@ -59,7 +70,11 @@ class Panel:
         self.killed = set()
         self.folder = tempfile.mkdtemp(prefix="ned2_program_")
         self.programs = programs_folder()
+        self.layouts = self.programs / "Table layouts"
         self.examples = Path(__file__).resolve().parents[2] / "examples"
+        self.touch = None                   # teaching a workspace by touching its markers: {"kind", "n", "name", "points"}
+        self.real, self.on_real, self.follows = RealLink(self), False, False
+        self.page = page_sum()
 
     # ------------------------------------------------------------------ talking to the page
     def send(self, kind, **values):
@@ -82,6 +97,8 @@ class Panel:
                 self.frame = message.get("frame", "")
             elif what == "stop":
                 self.stop_program()
+            elif what == "try":             # something is being dragged in the plan of the table: may it lie there?
+                self.try_place(message)
             elif what in ("step", "continue", "pause"):     # for a running program: see run_program.py
                 self.tell_program(what[0])
             elif what == "hold":            # a jog button is being held: sent again and again until it is let go
@@ -97,6 +114,12 @@ class Panel:
                 pass                        # a held button must not pile up moves
             else:
                 self.todo.append(message)
+        self.real.poll()
+        if (self.on_real or self.follows) and not (self.on_real and self.program_runs()):
+            self.on_real = False
+            if self.follows:                # the arm was shown for this run only
+                self.follows = False
+                self.robot.mirror.stop()
         while not self.output.empty():
             news = self.output.get()
             if isinstance(news, dict):
@@ -119,8 +142,23 @@ class Panel:
             frame = robot.frame(self.frame)
         except self.RobotError:
             self.frame, frame = "", np.eye(4)
-        sheet = self.sheet()
+        table = robot.scene.layout()
+        for row in table["sheets"]:
+            row["pushed"] = row["n"] in robot.sheets_pushed
+        for row in table["belts"]:
+            row.update(robot.belts[row["n"]].state())
+        for kind in ("sheet", "belt"):
+            for row in table[kind + "s"]:
+                row["workspace"] = robot.scene.name(kind, row["n"])
+        for row in table["parts"]:
+            row["z"] = round(robot.scene.place("part", row["n"])[2], 3)
+        at = arm.pose(tool)
+        if self.touch and (self.touch["kind"], self.touch["n"]) not in robot.scene.targets():
+            self.touch = None
         return {
+            "page": self.page,
+            "touch": self.touch and self.touch_state(),
+            "real": self.real.state(),
             "joints": [float(v) for v in joints],
             "limits": [[float(low), float(high)] for low, high in arm.LIMITS],
             "pose": arm.pose(np.linalg.inv(frame) @ tool),
@@ -132,11 +170,13 @@ class Panel:
             "collision": robot.collision,
             "open": bool(robot.finger_positions().min() > 0.005),
             "moving": self.working,
-            "running": self.program is not None and self.program.poll() is None,
-            "parts": sorted(robot.parts_at_start),
-            "sheet": sheet,
+            "running": self.program_runs(),
+            "on_real": self.on_real and self.program_runs(),
+            "table": table,
+            "taught": {name: [[round(v, 4) for v in point] for point in points] for name, points in robot.workspaces.items()},
+            "off": {name: robot.workspace_error(name) for name in robot.workspaces},
+            "tool": [round(at[0], 4), round(at[1], 4), round(at[2], 4), round(at[5], 3)],
             "port": self.port,
-            "conveyor": robot.conveyor.state() if robot.conveyor.exists else None,
             "mirror": {"on": robot.mirror.on, "ip": robot.mirror.ip, "text": robot.mirror.text},
         }
 
@@ -149,9 +189,12 @@ class Panel:
             try:
                 getattr(self, "do_" + str(message.get("do")))(message)
             except self.RobotError as error:
-                self.send("error", text=str(error))
+                self.send("error", text=str(error), table=message.get("do") in TABLE)
             except (AttributeError, TypeError, ValueError, KeyError) as error:
-                self.send("error", text=f"The simulator could not do this: {error!r}")
+                self.send("error", text=f"The simulator could not do this: {error!r}", table=message.get("do") in TABLE)
+            except Exception as error:      # a fault in the simulator itself must not end the simulation
+                traceback.print_exc()
+                self.send("error", text=f"The simulator has a fault here: {error!r}", table=message.get("do") in TABLE)
             finally:
                 self.working = False
 
@@ -239,22 +282,223 @@ class Panel:
     def do_delete_pose(self, m):
         self.robot.poses.pop(m["name"], None)
 
+    # the table
+    def try_place(self, m):
+        try:
+            why = self.robot.scene.problem(m["kind"], m.get("n"), float(m["x"]), float(m["y"]), float(m["turn"]))
+        except (KeyError, TypeError, ValueError):
+            return
+        self.send("tried", seq=m.get("seq"), why=why)
+
+    def do_place(self, m):
+        robot, kind, n = self.robot, str(m["kind"]), int(m["n"])
+        robot.scene.move(kind, n, float(m["x"]), float(m["y"]), float(m["turn"]))
+        if kind == "sheet":
+            robot.sheets_pushed.pop(n, None)
+        if m.get("teach") and (kind, n) in robot.scene.targets():
+            robot.teach(kind, n)
+
+    def do_add(self, m):
+        robot, kind = self.robot, str(m["kind"])
+        place = [float(m[key]) for key in ("x", "y", "turn")] if m.get("x") is not None else []
+        n = robot.scene.add(kind, *place, **({"colour": m["colour"], "shape": m["shape"]} if kind == "part" else {}))
+        if (kind, n) in robot.scene.targets():
+            robot.teach(kind, n)
+        self.send("added", what=kind, n=n)
+
+    def do_remove(self, m):
+        self.robot.scene.remove(str(m["kind"]), int(m["n"]))
+
+    def do_layout(self, m):
+        """Make the table look like this layout. Without `taught` every workspace is taught where it lies."""
+        robot = self.robot
+        robot.scene.load(m["layout"])
+        robot.sheets_pushed.clear()
+        taught = m.get("taught") or {}
+        for kind, n in robot.scene.targets():       # undo: the robot believes again what it believed then
+            points = taught.get(robot.scene.name(kind, n))
+            robot.teach(kind, n, points=points and [list(map(float, point)) for point in points])
+
+    def do_layout_save(self, m):
+        name = self.file_name(m, ".json")
+        path = self.layouts / name
+        if m.get("new") and path.exists():
+            raise self.RobotError(f"There is a layout called {path.stem} already. Choose another name, or open that one first.")
+        layout = self.robot.scene.layout()
+        rows = ",\n".join(f'"{kind}": [\n  ' + ",\n  ".join(map(json.dumps, rows)) + "\n ]" for kind, rows in layout.items())
+        try:
+            self.layouts.mkdir(exist_ok=True)
+            path.write_text("{" + rows + "}\n", encoding="utf-8")
+        except OSError as error:
+            raise self.RobotError(f"The layout could not be saved in {self.layouts}: {error.strerror or error}")
+        self.send("layout_saved", name=path.stem, folder=str(self.layouts))
+        self.do_files(m)
+
+    def do_layout_open(self, m):
+        path = (self.examples / "layouts" if m.get("example") else self.layouts) / self.file_name(m, ".json")
+        try:
+            self.do_layout({"layout": json.loads(path.read_text(encoding="utf-8"))})
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            raise self.RobotError(f"{path.name} can't be read as a layout.") from None
+        self.send("layout_opened", name=path.stem, example=bool(m.get("example")))
+
+    def do_look_at(self, m):
+        """Move the arm to where the camera sees all four markers of this sheet or conveyor."""
+        kind, n = str(m["kind"]), int(m["n"])
+        pose, name = self.robot.look_at(kind, n), self.robot.scene.name(kind, n)
+        self.send("view", what=kind, n=n, name=name,
+                  line=f"robot.move(PoseObject({', '.join(f'{v:.3f}' for v in pose)}))      # the camera sees {name}")
+
+    def do_clips(self, m):
+        """Clip the four markers onto a conveyor, or take them off."""
+        robot, n = self.robot, int(m["n"])
+        robot.scene.set_clips(n, bool(m.get("on")))
+        robot.scene.settle()
+        if m.get("on"):
+            robot.teach("belt", n)
+
+    def do_sensor(self, m):
+        """Slide the IR sensor along the belt. The clips go with it, so the workspace has to be taught again."""
+        robot, n = self.robot, int(m["n"])
+        robot.scene.set_sensor(n, float(m["at"]))
+        robot.scene.settle()
+        if m.get("teach") and ("belt", n) in robot.scene.targets():
+            robot.teach("belt", n)
+
+    # teaching by touching: what is done on the real robot with its calibration pin
+    def touch_state(self):
+        robot, touch = self.robot, self.touch
+        markers = robot.scene.markers(touch["kind"], touch["n"])
+        k = len(touch["points"])
+        off = [round(float(np.linalg.norm(np.subtract(point, marker))) * 1000, 1) for point, marker in zip(touch["points"], markers)]
+        return {"kind": touch["kind"], "n": touch["n"], "name": touch["name"], "k": k, "off": off,
+                "marker": [round(float(v), 5) for v in markers[min(k, 3)]],
+                "tip": [round(float(v), 5) for v in arm.forward(robot.joints(), robot.tcp)[:3, 3]]}
+
+    def do_touch_start(self, m):
+        robot, (kind, n) = self.robot, self.robot.target(str(m["kind"]), int(m["n"]))
+        robot.check_name(kind, n, self.name(m))
+        self.touch = {"kind": kind, "n": n, "name": self.name(m), "points": []}
+        robot.grasp()                       # closed jaws end in one point, which is the tip that touches
+        self.do_touch_near(m)
+
+    def do_touch_near(self, m):
+        """Bring the tip near the next marker: up to a centimetre beside it and about two above, as a hand does in freedrive."""
+        robot, touch = self.robot, self.touch
+        if not touch or len(touch["points"]) > 3:
+            return
+        x, y, z = robot.scene.markers(touch["kind"], touch["n"])[len(touch["points"])]
+        way, off = robot.random.uniform(-np.pi, np.pi), robot.random.uniform(0.005, 0.010)
+        x, y, z = x + off * np.cos(way), y + off * np.sin(way), z + robot.random.uniform(0.015, 0.022)
+        now = arm.pose(arm.forward(robot.goal, robot.tcp))
+        yaw = float(np.arctan2(y, x))
+        if now[2] < z + 0.03:               # up first, then across
+            robot.go(arm.matrix(*now[:2], z + 0.03, *now[3:]))
+        robot.go(arm.matrix(x, y, z + 0.03, 0.0, 1.5708, yaw))
+        robot.go(arm.matrix(x, y, z, 0.0, 1.5708, yaw))
+
+    def do_touch_save(self, m):
+        robot, touch = self.robot, self.touch
+        if not touch:
+            return
+        k = len(touch["points"])
+        markers = robot.scene.markers(touch["kind"], touch["n"])
+        tip = arm.forward(robot.joints(), robot.tcp)[:3, 3]
+        far = [float(np.linalg.norm(tip - marker)) for marker in markers]
+        if int(np.argmin(far)) != k and min(far) < 0.03:
+            raise self.RobotError(f"The tip is at marker {int(np.argmin(far)) + 1}, but marker {k + 1} is next. The order matters: clockwise, seen from above.")
+        if far[k] > 0.03:
+            raise self.RobotError(f"The tip is {far[k] * 1000:.0f} mm away from marker {k + 1}. Move it onto the marker first.")
+        touch["points"].append([float(v) for v in tip])
+        if k < 3:
+            self.do_touch_near(m)
+            return
+        off = self.touch_state()["off"]
+        robot.teach(touch["kind"], touch["n"], touch["name"], touch["points"])
+        self.touch = None
+        self.send("touched", what=touch["kind"], n=touch["n"], name=touch["name"], off=off)
+        robot.go(robot.home)
+
+    def do_touch_back(self, m):
+        if self.touch and self.touch["points"]:
+            self.touch["points"].pop()
+            self.do_touch_near(m)
+
+    def do_touch_cancel(self, m):
+        self.touch = None
+        self.robot.go(self.robot.home)
+
+    # the real robot, see real_link.py
+    def do_real(self, m):
+        what = str(m["what"])
+        if what not in ("about", "close", "tool", "freedrive", "point", "touch_start", "touch_save", "touch_back", "touch_cancel", "pose", "take_pose"):
+            raise self.RobotError(f"The panel does not know {what!r}.")
+        if what not in ("about", "close") and not self.real.info:
+            raise self.RobotError("Check the robot first (step 1).")
+        getattr(self.real, what)(m)
+
+    def do_copy_cell(self, m):
+        """Put sheets and conveyors where the real robot has its workspaces. What lies there already makes room."""
+        robot, scene = self.robot, self.robot.scene
+        if not self.real.info:
+            raise self.RobotError("Check the robot first (step 1).")
+        known, layout, taught = self.real.info["workspaces"], scene.layout(), dict(robot.workspaces)
+        rows, letters = {"sheet": layout["sheets"], "belt": layout["belts"]}, {"sheet": "W", "belt": "C"}
+        usual = [f"{letter}{n}" for letter in "WC" for n in range(1, 5)]
+        name_of = lambda kind, row: row.get("name") or f"{letters[kind]}{row['n']}"
+        copied, left_out, most = [], [], 0.0
+        for name in m.get("names") or sorted(known):
+            row = name in known and scene.fit(name, known[name])
+            if not row:
+                left_out.append(f"{name}: its size fits neither a sheet nor the markers of a conveyor")
+                continue
+            kind, error = row.pop("kind"), row.pop("error")
+            place = row["x"], row["y"], row["turn"]
+            me, why = scene.box(kind, *place), scene.off_table(kind, *place)
+            if any(overlap(me, other) for _, _, _, other in copied):
+                why = "it lies on another workspace that was just copied"
+            same = next((old for old in rows[kind] if name_of(kind, old) == name), None)
+            stay = {other: [old for old in olds if old is not same and name_of(other, old) != name
+                            and not overlap(me, scene.box(other, old["x"], old["y"], old["turn"]))] for other, olds in rows.items()}
+            free = [n for n in range(1, MOST[kind] + 1) if n not in [old["n"] for old in stay[kind]]]
+            n = same["n"] if same else int(name[1]) if name in usual and name[0] == letters[kind] and int(name[1]) in free else next(iter(free), None)
+            if n is None:
+                why = f"there is no room for another {'sheet' if kind == 'sheet' else 'conveyor'}"
+            elif name in usual and name != f"{letters[kind]}{n}":
+                why = "in the simulator this name belongs to another object"
+            if why:
+                left_out.append(f"{name}: {why}")
+                continue
+            row = {"n": n, **{key: round(value, 4) if isinstance(value, float) else value for key, value in row.items()}}
+            if name != name_of(kind, row):
+                row["name"] = name
+            rows = {**stay, kind: [*stay[kind], row]}
+            copied.append((name, kind, place, me))
+            taught[name], most = known[name], max(most, error)
+        if copied:
+            for _, kind, place, _ in copied:
+                if kind == "belt":                  # parts in its way are put aside first
+                    scene.make_room(*place)
+            self.do_layout({"layout": {"sheets": rows["sheet"], "belts": rows["belt"], "parts": scene.layout()["parts"]}, "taught": taught})
+        self.send("copied", names=[name for name, *_ in copied], error=most, left_out=left_out)
+
+    def hint(self, text):
+        if self.program_runs():
+            self.output.put(f"[{text}]\n")
+
     def do_part(self, m):
-        self.robot.part_at_random(int(m["n"]))
+        self.robot.part_at_random(self.robot.scene.number("part", int(m["n"])), m.get("sheet"))
 
     def do_belt_part(self, m):
-        robot = self.robot
-        on_belt = {n for n, _, _ in robot.conveyor.parts_on_belt()}
-        free = [n for n in sorted(robot.parts_at_start) if n not in on_belt]
-        n = int(m["part"]) if m.get("part") else next((n for n in free if n > robot.last_part), free[0] if free else 0)
-        if not n:
-            raise self.RobotError("All parts are on the belt already.")
-        robot.conveyor.put_part(n)
+        self.belt(m).put_part(int(m.get("part") or self.robot.next_part()))
 
-    def do_belt(self, m):
-        belt = self.robot.conveyor
-        belt.connected = True               # the panel's buttons work like the buttons on the real conveyor box
+    def do_belt(self, m):                   # works like the buttons on the real conveyor box, also without a program
+        belt = self.belt(m)
         belt.control(bool(m.get("on")), int(m.get("speed", belt.speed)), -1 if m.get("backward") else 1)
+        belt.to_sensor = bool(m.get("to_sensor"))
+
+    def belt(self, m):
+        return self.robot.belts[self.robot.scene.number("belt", int(m.get("n") or 1))]
 
     def do_mirror(self, m):
         ip = str(m.get("ip", "")).strip()
@@ -269,56 +513,19 @@ class Panel:
         self.robot.clear_sheet()
 
     def do_between_jaws(self, m):
-        tool = arm.pose(arm.forward(self.robot.joints(), self.robot.tcp))
-        if tool[2] > 0.02 or self.robot.finger_positions().min() < 0.005:
-            raise self.RobotError("Open the gripper and move it down to the table first (z below 0.02).")
-        self.robot.part_between_jaws(int(m.get("n") or self.robot.last_part))
+        self.robot.part_between_jaws(self.robot.scene.number("part", int(m.get("n") or self.robot.last_part)))
 
     def do_push_sheet(self, m):
-        self.robot.push_sheet()
+        self.robot.push_sheet(self.robot.scene.number("sheet", int(m["n"])))
 
-    # the sheet and its workspace
-    def sheet(self):
-        """Where the sheet really lies, seen from the robot: x, y in metres and its turn in degrees."""
-        node = self.robot.getFromDef("SHEET")
-        if node is None:
-            return None
-        base = np.array(self.robot.getSelf().getOrientation()).reshape(3, 3)
-        at = base.T @ (np.array(node.getPosition()) - self.robot.getSelf().getPosition())
-        turn = base.T @ np.array(node.getOrientation()).reshape(3, 3)
-        return {"x": float(at[0]), "y": float(at[1]), "turn": float(np.degrees(np.arctan2(turn[1, 0], turn[0, 0]))),
-                "pushed": self.robot.sheet_pushed is not None}
-
-    def do_move_sheet(self, m):
-        robot, node = self.robot, self.robot.getFromDef("SHEET")
-        x, y, turn = float(m["x"]), float(m["y"]), radians(float(m["turn"]))
-        if not (-0.19 <= x <= 0.49 and -0.29 <= y <= 0.29):
-            raise self.RobotError("The sheet must stay on the table: x between -0.19 and 0.49 m, y between -0.29 and 0.29 m.")
-        if np.hypot(x, y) < 0.20:
-            raise self.RobotError("That is under the robot's base. Keep the middle of the sheet 0.20 m or more away from it.")
-        base = np.array(robot.getSelf().getOrientation()).reshape(3, 3)
-        height = node.getField("translation").getSFVec3f()[2]
-        at = base @ [x, y, 0] + robot.getSelf().getPosition()
-        way = base @ [cos(turn), sin(turn), 0]
-        node.getField("translation").setSFVec3f([float(at[0]), float(at[1]), float(height)])
-        node.getField("rotation").setSFRotation([0, 0, 1, float(np.arctan2(way[1], way[0]))])
-        robot.sheet_pushed = None
-        robot.tick()
-        robot.clear_sheet()
-        if m.get("teach"):
-            self.do_teach_sheet(m)
-
-    def do_teach_sheet(self, m):
-        name = self.name(m)
-        self.robot.sheet_pushed = None
-        self.robot.teach_sheet(name)
-        self.send("note", text=f'The robot now knows the sheet as workspace "{name}".')
+    def do_teach(self, m):
+        """Teach a workspace at once, with the true places of its markers."""
+        kind, n, name = str(m["kind"]), int(m["n"]), self.name(m)
+        self.robot.teach(*self.robot.target(kind, n), name)
+        self.send("note", text=f'The robot now knows {"this sheet" if kind == "sheet" else "these four markers"} as workspace "{name}".')
 
     def do_delete_workspace(self, m):
-        if m["name"] == "W1":
-            raise self.RobotError("W1 is the standard workspace and stays. Teach the sheet again to change it.")
-        self.robot.workspaces.pop(m["name"], None)
-        self.robot.frames.pop(m["name"], None)
+        self.robot.forget_workspace(str(m["name"]))
 
     def name(self, m):
         name = str(m.get("name", "")).strip()
@@ -327,20 +534,21 @@ class Panel:
         return name
 
     # ------------------------------------------------------------------ the folder with the students' programs
-    def file_name(self, m):
+    def file_name(self, m, ending=".py"):
         name = str(m.get("name", "")).strip()
-        name = name[:-3] if name.lower().endswith(".py") else name
+        name = name[:-len(ending)] if name.lower().endswith(ending) else name
         if not name or not all(c.isalnum() or c in "_- " for c in name) or len(name) > 60:
-            raise self.RobotError("Give the program a name: letters, digits, spaces, _ or -.")
-        return name + ".py"
+            raise self.RobotError(f"Give the {'program' if ending == '.py' else 'layout'} a name: letters, digits, spaces, _ or -.")
+        return name + ending
 
     def do_files(self, m=None):
-        def names(folder):
+        def names(folder, ending="*.py"):
             try:
-                return sorted((f.name for f in folder.glob("*.py")), key=str.lower)
+                return sorted((f.name if ending == "*.py" else f.stem for f in folder.glob(ending)), key=str.lower)
             except OSError:
                 return []
-        self.send("files", folder=str(self.programs), mine=names(self.programs), examples=names(self.examples))
+        self.send("files", folder=str(self.programs), mine=names(self.programs), examples=names(self.examples),
+                  layouts=names(self.layouts, "*.json"), example_layouts=names(self.examples / "layouts", "*.json"))
 
     def do_file_open(self, m):
         name = self.file_name(m)
@@ -395,13 +603,27 @@ class Panel:
         self.send("checked", results=results)
 
     # ------------------------------------------------------------------ the student's program
+    def program_runs(self):
+        return self.program is not None and self.program.poll() is None
+
     def do_run(self, m):
+        """Run the program in the simulator or, with `real`, the same program on the real robot."""
         self.stop_program(quiet=True)
+        self.on_real, where = bool(m.get("real")), []
+        if self.on_real:
+            if not self.real.info:
+                raise self.RobotError("Check the robot first (step 1).")
+            if self.real.busy:
+                raise self.RobotError("The robot is still busy with the last task.")
+            where = [self.real.address, str(max(1, min(100, int(m.get("speed", 25)))))]
+            if m.get("follow") and not self.robot.mirror.on:
+                self.follows = True
+                self.robot.mirror.start(self.real.address.partition(":")[0])
         path = os.path.join(self.folder, "program.py")
         with open(path, "w", encoding="utf-8", newline="\n") as file:
             file.write(m["code"])
         runner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run_program.py")
-        command = [sys.executable, "-u", runner, path, str(self.port), "step" if m.get("step") else "run"]
+        command = [sys.executable, "-u", runner, path, str(self.port), "step" if m.get("step") else "run", *where]
         env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
         for key in ("WEBOTS_CONTROLLER_URL", "WEBOTS_ROBOT_NAME"):
             env.pop(key, None)
@@ -412,7 +634,7 @@ class Panel:
         threading.Thread(target=self.read_output, args=(self.program,), daemon=True).start()
 
     def tell_program(self, letter):
-        if self.program is not None and self.program.poll() is None:
+        if self.program_runs():
             try:
                 self.program.stdin.write(letter.encode() + b"\n")
                 self.program.stdin.flush()
@@ -442,8 +664,8 @@ class Panel:
             self.output.put("\n[finished]\n" if code == 0 else "\n[ended with an error]\n")
 
     def stop_program(self, quiet=False):
-        if self.program is not None and self.program.poll() is None:
+        if self.program_runs():
             self.killed.add(self.program)
             self.program.kill()
             if not quiet:
-                self.output.put("\n[stopped by you]\n")
+                self.output.put("\n[stopped by you]\n" + ("The robot still finishes the command it is in, then it stands still.\n" if self.on_real else ""))

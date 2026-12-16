@@ -3,7 +3,9 @@
 Before each line of the program it tells the panel which line comes next, and in step mode it waits there
 until the panel says go. The panel reads these messages from the program's output: they start with a zero byte.
 
-    python run_program.py <program.py> <port of the simulator> <run|step>
+    python run_program.py <program.py> <port of the simulator> <run|step> [<address of the real robot> <most percent speed>]
+
+With a real robot's address the program runs there, whatever address is written in it, and never faster than allowed.
 
 On its input it takes one letter per line: s = run one line, c = run on, p = pause before the next line.
 """
@@ -30,8 +32,28 @@ def show(value):
     return text if len(text) <= 160 else text[:157] + "..."
 
 
+def on_real_robot(address, fastest):
+    """Every NiryoRobot of the program becomes the real robot, and its speed stays at or below `fastest` percent."""
+    import pyniryo.api.tcp_client as client
+    host, _, port = address.partition(":")
+    if port:                                    # a second simulator in place of a robot
+        client.TCP_PORT = int(port)
+    robot = client.NiryoRobot
+    connect, set_speed = robot.connect, robot.set_arm_max_velocity
+
+    def connect_there(self, ip_address):
+        answer = connect(self, host)
+        set_speed(self, fastest)
+        print(f"[connected to the real robot at {address}, at most {fastest} % speed]", flush=True)
+        return answer
+
+    robot.connect = connect_there
+    robot.set_arm_max_velocity = lambda self, percentage_speed: set_speed(self, min(fastest, percentage_speed))
+
+
 def main():
     path, port, mode = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+    real, fastest = (sys.argv[4], int(sys.argv[5])) if len(sys.argv) > 5 else ("", 100)
     sys.argv = [path]
     sys.path[0] = os.path.dirname(path)         # not the simulator's own folder
     out = sys.stdout
@@ -83,7 +105,12 @@ def main():
     def tracer(frame, event, arg):
         return line if frame.f_code.co_filename == path else None
 
-    if port != 40001:                           # the simulator listens on another port than the real robot
+    if real:
+        try:
+            on_real_robot(real, fastest)
+        except ImportError:
+            pass
+    elif port != 40001:                         # the simulator listens on another port than the real robot
         try:
             import pyniryo.api.tcp_client as client
             client.TCP_PORT = port

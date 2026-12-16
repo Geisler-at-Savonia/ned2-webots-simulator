@@ -43,6 +43,7 @@ Solid {
 # Move or turn the sheet and the robot still believes it lies here, as on the real table.
 DEF SHEET Solid {
   translation 0.28 0 0.0005
+  rotation 0 0 1 0
   children [
     Shape {
       appearance PBRAppearance { baseColorMap ImageTexture { url "textures/workspace_1.jpg" repeatS FALSE repeatT FALSE filtering 4 } roughness 1 metalness 0 }

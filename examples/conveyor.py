@@ -1,7 +1,7 @@
 """Three parts from the conveyor belt: run the belt until the IR sensor sees a part, stop, pick, place.
 
-In the simulator: open worlds/ned2_conveyor.wbt and put parts on the belt with the key B or in the control
-panel. On the real robot: change the IP address and teach AT_SENSOR on your own belt.
+In the simulator: Table tab > Open a layout > Sheet and conveyor, then put parts on the belt (key B, or click the
+belt in the Table tab). On the real robot: change the IP address and teach AT_SENSOR on your own belt.
 """
 from pyniryo import *
 

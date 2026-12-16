@@ -1,5 +1,5 @@
 #VRML_SIM R2027a utf8
-# A Niryo Ned2 on a table with the vision sheet and six parts, plus a conveyor belt with IR sensor. See ../README.md
+# A Niryo Ned2 on a table with the vision sheet and six parts, plus a conveyor belt with IR sensor and clip-on markers. See ../README.md
 
 EXTERNPROTO "../protos/Ned2.proto"
 
@@ -43,6 +43,7 @@ Solid {
 # Move or turn the sheet and the robot still believes it lies here, as on the real table.
 DEF SHEET Solid {
   translation 0.28 0 0.0005
+  rotation 0 0 1 0
   children [
     Shape {
       appearance PBRAppearance { baseColorMap ImageTexture { url "textures/workspace_1.jpg" repeatS FALSE repeatT FALSE filtering 4 } roughness 1 metalness 0 }
@@ -145,23 +146,59 @@ DEF CONVEYOR Solid {
   translation 0.24 0.30 0
   rotation 0 0 1 3.141593
   children [
-    Pose { translation 0 0 0.0295 children [ Shape { appearance PBRAppearance { baseColor 0.30 0.31 0.33 roughness 0.5 metalness 0.2 } geometry Box { size 0.74 0.20 0.059 } } ] }
+    Pose { translation 0 0 0.0295 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.6 metalness 0 } geometry Box { size 0.69 0.138 0.059 } } ] }
     Pose { translation 0 0 0.0595 children [ Shape { appearance PBRAppearance { baseColorMap ImageTexture { url "textures/belt.png" } textureTransform DEF BELT_TEXTURE TextureTransform { scale 7 1 } roughness 0.9 metalness 0 } geometry Box { size 0.70 0.14 0.001 } } ] }
-    Pose { translation 0 0.08 0.064 children [ Shape { appearance PBRAppearance { baseColor 0.30 0.31 0.33 roughness 0.5 metalness 0.2 } geometry Box { size 0.74 0.02 0.008 } } ] }
-    Pose { translation 0 -0.08 0.064 children [ Shape { appearance PBRAppearance { baseColor 0.30 0.31 0.33 roughness 0.5 metalness 0.2 } geometry Box { size 0.74 0.02 0.008 } } ] }
-    Pose { translation -0.39 0 0.035 children [ Shape { appearance PBRAppearance { baseColor 0.08 0.08 0.09 roughness 0.6 metalness 0 } geometry Box { size 0.04 0.20 0.07 } } ] }
-    Pose { translation 0.12 0.097 0.075 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.25 0.80 roughness 0.6 metalness 0 } geometry Box { size 0.02 0.014 0.03 } } ] }
-    Pose { translation 0.12 -0.097 0.075 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.25 0.80 roughness 0.6 metalness 0 } geometry Box { size 0.02 0.014 0.03 } } ] }
+    Pose { translation 0 0.0725 0.034 children [ Shape { appearance PBRAppearance { baseColor 0.42 0.43 0.45 roughness 0.4 metalness 0.6 } geometry Box { size 0.66 0.005 0.030 } } ] }
+    Pose { translation 0 -0.0725 0.034 children [ Shape { appearance PBRAppearance { baseColor 0.42 0.43 0.45 roughness 0.4 metalness 0.6 } geometry Box { size 0.66 0.005 0.030 } } ] }
+    Pose { translation -0.335 -0.078 0.031 children [ Shape { appearance PBRAppearance { baseColor 0.04 0.22 0.72 roughness 0.6 metalness 0 } geometry Box { size 0.07 0.010 0.050 } } ] }
+    Pose { translation -0.335 0.078 0.031 children [ Shape { appearance PBRAppearance { baseColor 0.04 0.22 0.72 roughness 0.6 metalness 0 } geometry Box { size 0.07 0.010 0.050 } } ] }
+    Pose { translation 0.335 -0.078 0.031 children [ Shape { appearance PBRAppearance { baseColor 0.04 0.22 0.72 roughness 0.6 metalness 0 } geometry Box { size 0.07 0.010 0.050 } } ] }
+    Pose { translation 0.335 0.078 0.031 children [ Shape { appearance PBRAppearance { baseColor 0.04 0.22 0.72 roughness 0.6 metalness 0 } geometry Box { size 0.07 0.010 0.050 } } ] }
+    Pose { translation -0.39 0.045 0.040 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.6 metalness 0 } geometry Box { size 0.04 0.055 0.070 } } ] }
+    Pose { translation -0.345 0 0.0315 rotation 1 0 0 1.5708 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.6 metalness 0 } geometry Cylinder { radius 0.0275 height 0.14 } } ] }
+    Pose { translation 0.345 0 0.0315 rotation 1 0 0 1.5708 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.6 metalness 0 } geometry Cylinder { radius 0.0275 height 0.14 } } ] }
+    DEF EYE Pose {
+      translation 0.12 0 0
+      children [
+        Pose { translation 0 -0.087 0.045 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.6 metalness 0 } geometry Box { size 0.026 0.018 0.030 } } ] }
+        Pose { translation 0 -0.094 0.066 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.6 metalness 0 } geometry Box { size 0.026 0.004 0.040 } } ] }
+        Pose { translation 0 -0.107 0.071 rotation 1 0 0 1.40 children [ Shape { appearance PBRAppearance { baseColor 0.95 0.62 0.02 roughness 0.5 metalness 0 } geometry Cylinder { radius 0.009 height 0.05 } } ] }
+        Pose { translation 0 -0.098 0.0695 rotation 1 0 0 1.40 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.6 metalness 0 } geometry Cylinder { radius 0.013 height 0.006 } } ] }
+      ]
+    }
+    DEF CLIPS Solid {
+      translation 0.12 0 0
+      children [
+        Pose { translation 0.0550 -0.074 0.030 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.7 metalness 0 } geometry Box { size 0.030 0.022 0.022 } } ] }
+        Pose { translation 0.0550 -0.0880 0.048 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.7 metalness 0 } geometry Box { size 0.010 0.012 0.026 } } ] }
+        Pose { translation 0.0550 -0.0880 0.0628 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.7 metalness 0 } geometry Cylinder { radius 0.017 height 0.0042 } } ] }
+        Pose { translation 0.0550 -0.0880 0.0630 children [ Shape { appearance PBRAppearance { baseColorMap ImageTexture { url "textures/clip_marker_first.png" filtering 4 } roughness 1 metalness 0 } geometry Cylinder { radius 0.0165 height 0.004 side FALSE bottom FALSE } castShadows FALSE } ] }
+        Pose { translation -0.0550 -0.074 0.030 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.7 metalness 0 } geometry Box { size 0.030 0.022 0.022 } } ] }
+        Pose { translation -0.0550 -0.0880 0.048 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.7 metalness 0 } geometry Box { size 0.010 0.012 0.026 } } ] }
+        Pose { translation -0.0550 -0.0880 0.0628 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.7 metalness 0 } geometry Cylinder { radius 0.017 height 0.0042 } } ] }
+        Pose { translation -0.0550 -0.0880 0.0630 children [ Shape { appearance PBRAppearance { baseColorMap ImageTexture { url "textures/clip_marker.png" filtering 4 } roughness 1 metalness 0 } geometry Cylinder { radius 0.0165 height 0.004 side FALSE bottom FALSE } castShadows FALSE } ] }
+        Pose { translation -0.0550 0.074 0.030 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.7 metalness 0 } geometry Box { size 0.030 0.022 0.022 } } ] }
+        Pose { translation -0.0550 0.0880 0.048 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.7 metalness 0 } geometry Box { size 0.010 0.012 0.026 } } ] }
+        Pose { translation -0.0550 0.0880 0.0628 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.7 metalness 0 } geometry Cylinder { radius 0.017 height 0.0042 } } ] }
+        Pose { translation -0.0550 0.0880 0.0630 children [ Shape { appearance PBRAppearance { baseColorMap ImageTexture { url "textures/clip_marker.png" filtering 4 } roughness 1 metalness 0 } geometry Cylinder { radius 0.0165 height 0.004 side FALSE bottom FALSE } castShadows FALSE } ] }
+        Pose { translation 0.0550 0.074 0.030 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.7 metalness 0 } geometry Box { size 0.030 0.022 0.022 } } ] }
+        Pose { translation 0.0550 0.0880 0.048 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.7 metalness 0 } geometry Box { size 0.010 0.012 0.026 } } ] }
+        Pose { translation 0.0550 0.0880 0.0628 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.7 metalness 0 } geometry Cylinder { radius 0.017 height 0.0042 } } ] }
+        Pose { translation 0.0550 0.0880 0.0630 children [ Shape { appearance PBRAppearance { baseColorMap ImageTexture { url "textures/clip_marker.png" filtering 4 } roughness 1 metalness 0 } geometry Cylinder { radius 0.0165 height 0.004 side FALSE bottom FALSE } castShadows FALSE } ] }
+      ]
+      name "clip-on markers C1"
+      description "0.11 0.176 0"
+      boundingObject Group { children [
+        Pose { translation 0.0550 -0.0880 0.0628 children [ Cylinder { radius 0.017 height 0.0042 } ] }
+        Pose { translation -0.0550 -0.0880 0.0628 children [ Cylinder { radius 0.017 height 0.0042 } ] }
+        Pose { translation -0.0550 0.0880 0.0628 children [ Cylinder { radius 0.017 height 0.0042 } ] }
+        Pose { translation 0.0550 0.0880 0.0628 children [ Cylinder { radius 0.017 height 0.0042 } ] }
+      ] }
+    }
   ]
-  name "conveyor belt with IR sensor"
+  name "conveyor belt 1 with IR sensor"
   contactMaterial "belt"
-  boundingObject Group {
-    children [
-      Pose { translation 0 0 0.03 children [ Box { size 0.74 0.20 0.06 } ] }
-      Pose { translation 0 0.08 0.064 children [ Box { size 0.74 0.02 0.008 } ] }
-      Pose { translation 0 -0.08 0.064 children [ Box { size 0.74 0.02 0.008 } ] }
-    ]
-  }
+  boundingObject Pose { translation 0 0 0.03 children [ Box { size 0.74 0.15 0.06 } ] }
 }
 Ned2 {
 }
