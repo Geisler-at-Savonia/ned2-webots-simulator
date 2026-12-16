@@ -236,7 +236,7 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
       if (p) { e.textContent = text; e.style.transform = `translate(${((p.x + 1) / 2 * wide).toFixed(1)}px, ${((1 - p.y) / 2 * high).toFixed(1)}px)`; }
     };
     for (const key of 'xyz') write(key, handles.visible && new Vector3(...[...'xyz'].map(a => a === key ? 87 : 0)).applyMatrix4(arrows.matrixWorld), key);
-    write('height', plumb.visible && (drag || over) && new Vector3(tip.x, tip.y, Math.min(tip.z / 2, 0.06)), Math.round(tip.z * 1000) + ' mm above the table');
+    write('height', plumb.visible && !reason && (drag || over) && new Vector3(tip.x, tip.y, Math.min(tip.z / 2, 0.06)), Math.round(tip.z * 1000) + ' mm above the table');
   }
   new ResizeObserver(() => {
     const box = root.getBoundingClientRect();

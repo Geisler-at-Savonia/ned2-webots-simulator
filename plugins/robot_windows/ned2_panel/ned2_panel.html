@@ -648,6 +648,8 @@ function receive(m) {
   else if (m.kind === 'state') {
     const fresh = Date.now() - lastState > 4000;        // the first news, or the first after Webots was away
     if (fresh) clock = [];
+    m.frame = m.in_frame[frame] ? frame : '';           // the frame chosen in this page, if it exists
+    if (m.frame) m.pose = m.in_frame[frame];
     state = m; lastState = Date.now(); tempo(m.time); show();
     $('quit').hidden = !m.browser;
     if (fresh) {
@@ -2313,6 +2315,7 @@ const touchAway = () => state.touch.tip.map((v, i) => (v - state.touch.marker[i]
 const onSheet = () => state.table.sheets.length && state.table.parts.some(p => Math.hypot(p.x - state.table.sheets[0].x, p.y - state.table.sheets[0].y) < 0.1);
 const runStarts = m => { m.runs = runs; };
 const ranWell = m => runs > m.runs && !state.running && goodRun === code.value;
+const viewOn = () => { localStorage.setItem('ned2.view3d.robot', 'on'); showView(); hello(); };
 const LESSONS = [
   { id: 'first', title: 'First steps', time: '5 min', about: 'Move the arm, read a position, run a program.', layout: FIRST,
     code: `from pyniryo import *
@@ -2328,8 +2331,11 @@ robot.move_to_home_pose()
 robot.close_connection()
 `,
     steps: [
-      { text: 'Put this window beside the Webots window, so that you see the robot move. The blue ring always shows where to click.' },
+      { tab: 'robot', enter: viewOn, at: () => $('v3box'), text: 'This is the simulated robot. Drag empty space in the picture to look at it from another side. The blue ring always shows where to click.' },
       { tab: 'robot', at: () => jogButton('x', 1), text: '<b>Hold</b> this button until x is more than 0.25 m. x points away from the robot.', done: () => state.tool[0] > 0.25 && !state.moving },
+      { tab: 'robot', enter: m => { viewOn(); m.from = state.tool; m.dragged = false; }, at: () => $('v3box'),
+        text: 'The same works in the picture: take hold of the <b>yellow ball</b> at the gripper and drag it a little. The arm follows at the same height.',
+        done: m => { if (view3d && view3d.dragging()) m.dragged = true; return m.dragged && !view3d.dragging() && !state.moving && Math.hypot(state.tool[0] - m.from[0], state.tool[1] - m.from[1]) > 0.015; } },
       { tab: 'robot', at: () => $('down'), text: 'Click. The gripper turns until it points straight down. Most programs pick parts in this direction.', done: () => state.frame !== '' || Math.abs(state.pose[4] - 1.57) < 0.03 && !state.moving },
       { tab: 'robot', at: () => $('poseline'), text: 'This line tells a program where the tool is now. x, y and z are in <b>metres</b>; roll, pitch and yaw are in <b>radians</b>.' },
       { tab: 'robot', at: () => $('close'), text: 'Close the gripper.', done: () => !state.open },
@@ -2473,7 +2479,7 @@ function drawLesson() {             // the ring and the text beside it, many tim
   if (state.collision) { target = $('clear'); text = 'The arm has hit something and stopped. Clear the collision first.'; way = true; }
   else if (s.run && state.running) {
     target = state.on_real ? $('stop') : $('out');
-    text = state.on_real ? 'Your program is running on the robot. Stay clear of the arm. <b>Stop</b> ends the program, but the robot still finishes the command it is in.' : 'Your program is running. Watch the robot in the Webots window.';
+    text = state.on_real ? 'Your program is running on the robot. Stay clear of the arm. <b>Stop</b> ends the program, but the robot still finishes the command it is in.' : 'Your program is running. Watch the robot.';
     if (state.on_real && tab !== 'program') { target = $('realstop'); text = text.replace('Stop<', 'Stop the program<'); }
     if (!state.on_real && tab !== 'program') target = null;
   }

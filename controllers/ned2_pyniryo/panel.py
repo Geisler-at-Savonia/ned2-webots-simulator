@@ -72,7 +72,7 @@ class Panel:
         self.camera_at = 0.0
         self.browser = bool(os.environ.get("NED2_BROWSER"))         # started without Webots' window: the page opens by itself
         self.started, self.opened = time.time(), False
-        self.frame = ""                     # the frame the page wants the pose in
+        self.asked = {}                     # frames in which an open page shows the pose, and when it last said so
         self.working = False
         self.program = None
         self.output = queue.Queue()
@@ -104,8 +104,9 @@ class Panel:
             self.heard = time.time()
             what = message.get("do")
             if what == "hello":
-                self.frame = message.get("frame", "")
-                # Several pages can be open. One that shows no 3D view must not switch it off for the others, so these only run out.
+                # Several pages can be open, each with its own choices. So nothing here is switched off, it only runs out.
+                if message.get("frame"):
+                    self.asked[str(message["frame"])] = time.time()
                 if message.get("view"):
                     self.watched = time.time()
                 if message.get("camera"):
@@ -186,10 +187,14 @@ class Panel:
         robot = self.robot
         joints = robot.joints()
         tool = arm.forward(joints, robot.tcp)
-        try:
-            frame = robot.frame(self.frame)
-        except self.RobotError:
-            self.frame, frame = "", np.eye(4)
+        in_frame = {}
+        for name, when in list(self.asked.items()):
+            try:
+                if time.time() - when > 3:
+                    raise self.RobotError("nobody asks for it any more")
+                in_frame[name] = arm.pose(np.linalg.inv(robot.frame(name)) @ tool)
+            except self.RobotError:
+                del self.asked[name]
         table = robot.scene.layout()
         for row in table["sheets"]:
             row["pushed"] = row["n"] in robot.sheets_pushed
@@ -212,8 +217,8 @@ class Panel:
             "real": self.real.state(),
             "joints": [float(v) for v in joints],
             "limits": [[float(low), float(high)] for low, high in arm.LIMITS],
-            "pose": arm.pose(np.linalg.inv(frame) @ tool),
-            "frame": self.frame,
+            "pose": at,
+            "in_frame": in_frame,
             "frames": sorted(robot.frames),
             "workspaces": sorted(robot.workspaces),
             "poses": sorted(robot.poses),
