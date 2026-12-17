@@ -298,10 +298,10 @@
     <div id="v3">
       <div class="row">
         <h2>The robot in 3D</h2>
-        <span class="seg" id="v3views"><button data-look="reset" title="Back to the first view">Reset</button><button data-look="above">From above</button><button data-look="side">From the side</button></span>
-        <label title="What the camera on the robot's wrist sees"><input type="checkbox" id="v3cameraon"> Camera picture</label>
+        <span class="seg" id="v3views"><button data-look="reset" title="Back to the first view">Reset</button><button data-look="above" title="From above">Above</button><button data-look="side" title="From the side">Side</button></span>
+        <label title="What the camera on the robot's wrist sees"><input type="checkbox" id="v3cameraon"> Camera</label>
         <label id="v3planlabel" title="Where your program will move the arm, worked out before it runs"><input type="checkbox" id="v3plan"> Planned path</label>
-        <button id="v3toggle" class="push">Hide the 3D view</button>
+        <button id="v3toggle" class="push" title="Hide the 3D view">Hide</button>
       </div>
       <div id="v3box"><img id="v3camera" alt="What the robot's camera sees" hidden></div>
       <p class="hint" id="v3say" role="status"></p>
@@ -867,7 +867,7 @@ async function showView() {
   if (tab && $('v3').parentElement.id !== 'v3' + tab) $('v3' + tab).append($('v3'));
   $('v3').classList.toggle('off', !on);
   document.body.classList.toggle('v3off', !on);
-  $('v3toggle').textContent = on ? 'Hide the 3D view' : 'Show the 3D view';
+  $('v3toggle').textContent = on ? 'Hide' : 'Show the 3D view';
   if (view3d) { view3d.show(on, tab === 'program' && $('v3plan').checked); sayView(); }
   if (!on || !state || viewLoads && !view3d) return;
   if (viewLoads && viewWhich !== state.view) { location.reload(); return; }       // the simulator was replaced by a newer one
