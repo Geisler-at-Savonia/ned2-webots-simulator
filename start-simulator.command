@@ -66,8 +66,15 @@ WORLD=ned2.wbt WINDOW=
 for word in "$@"; do
   if [ "$word" = --window ]; then WINDOW=1; else WORLD="$word"; fi
 done
+# On a Mac the way the Finder starts a program. Webots waits for ever on macOS 15 and 26 when it is a child of the
+# Terminal and never comes to the front (seen on GitHub's machines, December 2026).
+start_webots() {
+  [ "$(uname)" = Darwin ] && open -n -a "${WEBOTS%/Contents/MacOS/webots}" --env PATH="$PATH" --env PYTHONDONTWRITEBYTECODE=1 \
+    --env NED2_BROWSER="$NED2_BROWSER" --args "$@" && return
+  nohup "$WEBOTS" "$@" >/dev/null 2>&1 &
+}
 if [ -n "$WINDOW" ]; then
-  nohup "$WEBOTS" "$PWD/worlds/$WORLD" >/dev/null 2>&1 &
+  start_webots "$PWD/worlds/$WORLD"
   echo "Webots is starting. You can close this window."
   exit 0
 fi
@@ -80,7 +87,7 @@ if answers; then
   exit 0
 fi
 echo "The simulator is starting. The control panel opens in your browser in a few seconds."
-NED2_BROWSER=1 nohup "$WEBOTS" --batch --minimize --no-rendering "$PWD/worlds/$WORLD" >/dev/null 2>&1 &
+NED2_BROWSER=1 start_webots --batch --minimize --no-rendering "$PWD/worlds/$WORLD"
 for _ in $(seq 120); do
   if answers; then
     echo "It is running. You can close this window. Closing the control panel's tab ends the simulator."
