@@ -2508,7 +2508,7 @@ robot.close_connection()
       { tab: 'robot', at: () => $('close'), text: 'Close the gripper.', done: () => !state.open },
       { tab: 'robot', at: () => $('open'), text: 'Open it again.', done: () => state.open },
       { tab: 'robot', at: () => $('home'), text: 'Send the arm back to its home position.', done: () => Math.hypot(state.tool[0] - 0.202, state.tool[1], state.tool[2] - 0.146) < 0.01 && !state.moving },
-      { tab: 'program', at: () => $('editor'), text: 'This is a program. The robot carries out one line after the other. This one picks the green disc from the sheet and places it beside the robot.' },
+      { tab: 'program', at: () => $('editor'), text: 'This is a program. The robot carries out one line after the other. This one picks the green disc from the sheet and places it beside the robot. The thin blue line in the picture shows where the arm will go.' },
       { tab: 'program', run: true, at: () => $('run'), text: 'Run the program and watch the robot.', enter: runStarts, done: ranWell },
       { tab: 'program', at: () => $('editor'), text: 'Now change the place. In the line with <code>robot.place</code> write <b>0.25</b> instead of 0.15. The disc will then lie 10 cm further away from the robot.', done: () => /robot\.place\(\s*PoseObject\(\s*0\.25\s*,/.test(code.value) },
       { tab: 'program', run: true, at: () => $('run'), text: 'The green disc lies on the sheet again. Run the changed program.', enter: m => { runStarts(m); send('layout', { layout: FIRST }); }, done: ranWell },
