@@ -158,6 +158,8 @@ administrator rights, works offline, plain words, and the same program file must
 - **Windows:** Webots R2027a keeps `webotsw.exe` in `msys64\ucrt64\bin`, not in `mingw64\bin` as older versions and most
   guides say. It ran on a Windows PC without admin rights and without a firewall prompt.
 - **Mac:** started from the Finder, Webots does not find Python. The start files put their Python first on the PATH.
+- **Mac: `--minimize` sometimes has no effect**, and Webots' window stays on the screen (macOS 27, with AeroSpace; with `open` and
+  as a child of the Terminal, about one start in seven). Everything works all the same. Not fixed; `open -j` (start hidden) is an idea, not tried enough.
 - **Mac: Webots has to be started with `open`.** As a child of the Terminal it never becomes the active program and waits
   forever before it loads the world, until somebody clicks its icon in the Dock (macOS 15 and 26). The app that the
   installer makes was never affected.
