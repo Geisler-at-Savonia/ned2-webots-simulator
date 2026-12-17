@@ -10,6 +10,7 @@ from math import cos, pi, sin, tan
 import numpy as np
 
 import kinematics as arm
+from sounds import LANGUAGES, SOUNDS, speaking_time
 from tool import TOOLS
 
 HOME = [0.0, 0.5, -1.25, 0.0, 0.0, 0.0]
@@ -35,6 +36,7 @@ class Commands:
         self.inputs = {f"DI{n}": False for n in range(1, 6)}
         self.outputs = {f"DO{n}": False for n in range(1, 5)}
         self.analog = {"AI1": 0.0, "AI2": 0.0, "AO1": 0.0, "AO2": 0.0}
+        self.volume = 100
         self.poses, self.trajectories, self.workspaces, self.frames = {}, {}, {}, {}
         self.taught = {}                            # workspace name: where it was taught, ("sheet", 1) or ("belt", 1)
         self.sheets_pushed = {}                     # sheet number: its place before somebody pushed it
@@ -729,6 +731,40 @@ class Commands:
     cmd_led_ring_rainbow_cycle = cmd_led_ring_rainbow_chase = cmd_led_ring_rainbow
 
     # ------------------------------------------------------------------ answering
+    # sounds
+    def cmd_get_sounds(self):
+        return [list(SOUNDS)]
+
+    @staticmethod
+    def tones(name):
+        if name not in SOUNDS:
+            raise RobotError(f"There is no sound called {name!r}. Known: {', '.join(SOUNDS)}")
+        return SOUNDS[name]
+
+    def cmd_get_sound_duration(self, name):
+        return [self.tones(name)[0]]
+
+    def cmd_play_sound(self, name, wait_end="TRUE", start=0, end=0):
+        length, tones = self.tones(name)
+        start, end = max(0.0, float(start)), min(float(end) or length, length)
+        self.sound(name=name, tones=tones, start=start, end=end)
+        if wait_end == "TRUE":
+            self.wait(max(0.0, end - start))
+
+    def cmd_stop_sound(self):
+        self.sound(stop=True)
+
+    def cmd_set_volume(self, percent):
+        self.volume = float(percent)
+
+    def cmd_say(self, text, language=0):
+        text = str(text)
+        if len(text) > 100 or int(language) not in range(len(LANGUAGES)):       # the real robot stays silent then, without an error
+            return self.say("The robot says only texts of up to 100 characters, so this one is not spoken." if len(text) > 100
+                            else f"The robot knows the languages 0 to {len(LANGUAGES) - 1}, so this text is not spoken.")
+        self.sound(text=text, language=LANGUAGES[int(language)])
+        self.wait(speaking_time(text))
+
     def answer(self, request):
         name, values = str(request.get("command", "")).upper(), request.get("param_list", [])
         reply, payload = {"status": "OK", "command": name, "list_ret_param": [], "payload_size": 0}, b""

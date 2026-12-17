@@ -483,6 +483,7 @@
       <button id="run" class="main" title="Ctrl+Enter">▶ Run</button>
       <button id="step" title="Runs the program one line at a time, so you see which line does what">⏭ Step</button>
       <button id="stop" class="danger" disabled>■ Stop</button>
+      <button id="custom" title="The CUSTOM button of the robot. Your program asks for it with robot.get_custom_button_state()." hidden>CUSTOM button</button>
       <span id="runtext"></span>
       <button id="example" class="push">Start again from the example</button>
     </div>
@@ -625,7 +626,7 @@ function send(what, values = {}) {
   if (!socket || socket.readyState !== 1) return;
   const text = order(what, values);
   if (Date.now() - heard < 700 && !waiting.length) socket.send(text);
-  else if (!['hello', 'hold', 'drag', 'plan'].includes(what) && Date.now() - lastState < 10000) waiting.push({ text, at: Date.now() });
+  else if (!['hello', 'hold', 'drag', 'plan', 'custom'].includes(what) && Date.now() - lastState < 10000) waiting.push({ text, at: Date.now() });
 }
 // Webots without a window ends when its last page was closed. This is also sent when the page only loads again; then it
 // is back, and says hello, before the controller has waited long enough.
@@ -694,6 +695,7 @@ function receive(m) {
   }
   else if (m.kind === 'line') lineNews(m);
   else if (m.kind === 'plan') planned(m);
+  else if (m.kind === 'sound') sound(m);
   else if (m.kind === 'files') showFiles(m);
   else if (m.kind === 'file') fileOpened(m);
   else if (m.kind === 'saved') fileSaved(m);
@@ -1068,14 +1070,19 @@ const METHODS = {
   led_ring_flashing: [['color', 'period=0', 'iterations=0', 'wait=False'], 'Makes the light ring flash. The simulator shows the colour without flashing.',
     { color: '[red, green, blue], each 0 to 255.', period: 'Seconds per flash.', iterations: 'How many flashes; 0 = until the next command.', wait: 'True waits until the flashing is over.' }, '', 'led_ring_flashing([255, 0, 0]|)'],
   led_ring_turn_off: [[], 'Switches the light ring off.', {}, '', ''],
-  say: [['text', 'language=0'], 'The real robot speaks the text. The simulator writes it into the Webots console.', { text: 'The text in quotes.', language: '0 = English.' }, '', 'say("|")'],
+  say: [['text', 'language=0'], 'Speaks the text. Here the browser speaks it. The real robot needs the internet for this.', { text: 'The text in quotes, up to 100 characters.', language: '0 English, 1 French, 2 Spanish, 3 Mandarin, 4 Portuguese.' }, '', 'say("|")'],
+  play_sound: [['sound_name', 'wait_end=True'], 'Plays one of the robot’s sounds. The tones here are not the same as on the real robot, the names and lengths are.',
+    { sound_name: '"ready.wav", "warn.wav", "error.wav", "connected.wav", "disconnected.wav", "calibration.wav", "learning_trajectory.wav" …  robot.get_sounds() gives all.', wait_end: 'False lets the program go on while the sound plays.' }, '', 'play_sound("ready.wav|")'],
+  stop_sound: [[], 'Ends the sound that is playing.', {}, '', ''],
+  set_volume: [['sound_volume'], 'Sets how loud the robot is.', { sound_volume: '0 = silent, 100 = normal, up to 200.' }, '', 'set_volume(50|)'],
+  get_custom_button_state: [[], 'Asks whether the CUSTOM button on the robot is pressed right now. In the simulator a button with this name appears beside Stop.', {}, 'True while it is pressed, otherwise False.', ''],
   inverse_kinematics: [['pose'], 'Calculates the joint angles for a pose without moving.', { pose: 'A PoseObject.' }, 'A JointsPosition.', 'inverse_kinematics(|)'],
   forward_kinematics: [['joints'], 'Calculates where the tool would be for given joint angles, without moving.', { joints: 'A JointsPosition.' }, 'A PoseObject.', 'forward_kinematics(|)'],
 };
 const OLD = { move_pose: 'move', move_joints: 'move', move_linear_pose: 'move', move_relative: 'move', move_linear_relative: 'move',
   pick_from_pose: 'pick', place_from_pose: 'place', shift_linear_pose: 'shift_pose', jog_joints: 'jog', jog_pose: 'jog',
   execute_trajectory_from_poses: 'execute_trajectory', execute_trajectory_from_poses_and_joints: 'execute_trajectory' };
-const NOT_SIMULATED = new Set(('get_sound_duration save_last_learned_trajectory update_trajectory_infos').split(' '));
+const NOT_SIMULATED = new Set(('save_last_learned_trajectory update_trajectory_infos').split(' '));
 const ALL_METHODS = new Set(('activate_electromagnet analog_read analog_write calibrate calibrate_auto clean_trajectory_memory '
   + 'clear_collision_detected close_connection close_gripper connect control_conveyor control_gripper deactivate_electromagnet '
   + 'delete_dynamic_frame delete_pose delete_trajectory delete_workspace detect_object digital_read digital_write edit_dynamic_frame '
@@ -1095,6 +1102,7 @@ const ALL_METHODS = new Set(('activate_electromagnet analog_read analog_write ca
   + 'set_home_pose set_jog_control set_learning_mode set_led_color set_multithreading_timeout set_pin_mode set_saturation set_tcp '
   + 'set_volume setup_electromagnet shift_linear_pose shift_pose stop_conveyor stop_sound tool_reboot unset_conveyor update_tool '
   + 'update_trajectory_infos vision_pick wait').split(' '));
+const VALUES = new Set('analog_io_state collision_detected custom_button_state digital_io_state hardware_status joints learning_mode pose tool'.split(' '));      // written without brackets
 const ENUMS = {
   ObjectShape: { SQUARE: 'a square part', CIRCLE: 'a round part', ANY: 'any shape' },
   ObjectColor: { RED: '', GREEN: '', BLUE: '', ANY: 'any colour' },
@@ -1172,7 +1180,7 @@ function colour(text, caret) {
       const word = m[4], typing = m.index + word.length === caret;
       let kind = '';
       if (before === '.') {
-        if (robots.has(owner)) kind = ALL_METHODS.has(word) ? 't-fn' : typing ? '' : 't-bad';
+        if (robots.has(owner)) kind = ALL_METHODS.has(word) || VALUES.has(word) ? 't-fn' : typing ? '' : 't-bad';
         else if (ENUMS[owner]) kind = word in ENUMS[owner] ? 't-cls' : typing ? '' : 't-bad';
       } else if (KEYWORDS.has(word)) kind = 't-key';
       else if (ENUMS[word] || (WORDS[word] && /^[A-Z]/.test(word))) kind = 't-cls';
@@ -1532,7 +1540,10 @@ const COMMANDS = {
     ['pick the part at the sensor with the camera', '# first move to a place from which the camera sees the four markers on the belt\nfound, shape, color = robot.vision_pick("C1")\nprint(found, shape, color)'],
     ['run until a part reaches the sensor', 'robot.run_conveyor(conveyor, speed=50, direction=ConveyorDirection.FORWARD)\nwhile robot.digital_read(PinID.DI5) == PinState.HIGH:\n    robot.wait(0.05)\nrobot.stop_conveyor(conveyor)'],
   ],
-  'Light and signals': [
+  'Light, sound and signals': [
+    ['play a sound', 'robot.play_sound("ready.wav")'],
+    ['say something', 'robot.say("Finished")'],
+    ['wait until the CUSTOM button is pressed', 'while not robot.get_custom_button_state():\n    robot.wait(0.05)'],
     ['light ring in one colour', 'robot.led_ring_solid([0, 255, 0])'],
     ['switch a digital output', 'robot.digital_write(PinID.DO1, PinState.HIGH)'],
     ['read a digital input', 'state = robot.digital_read(PinID.DI1)'],
@@ -1568,6 +1579,7 @@ function controls() {
   $('run').textContent = running && paused ? '▶ Run on' : '▶ Run';
   $('step').textContent = running && !paused ? '⏸ Pause' : '⏭ Step';
   $('stop').disabled = !running;
+  $('custom').hidden = !(/custom_button/.test(code.value) || state && state.custom) || !!(state && state.on_real);
   $('runtext').textContent = !running ? '' : paused ? `Waiting before line ${runLine}. Step runs this line; Run on runs the rest.`
     : runLine ? `Running line ${runLine}` : 'Running';
   const old = $('numbers').querySelector('.run');
@@ -1590,6 +1602,46 @@ function start(step, real) {
 $('run').onclick = () => { if (running && paused) { paused = false; send('continue'); controls(); } else if (!running) start(false); };
 $('step').onclick = () => { if (!running) start(true); else send(paused ? 'step' : 'pause'); };
 $('stop').onclick = () => send('stop');
+// The CUSTOM button, held as on the robot. It is there when the program, also one outside this page, asks for it.
+let customHeld = 0;
+function holdCustom(down) {
+  if (down === !!customHeld) return;
+  clearInterval(customHeld); customHeld = 0;
+  if (down) customHeld = setInterval(() => send('custom', { down }), 400);
+  send('custom', { down });
+  $('custom').classList.toggle('sel', down);
+}
+$('custom').onpointerdown = e => { if (e.button === 0) holdCustom(true); };
+$('custom').onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); holdCustom(true); } };
+$('custom').onkeyup = $('custom').onblur = () => holdCustom(false);
+for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, () => holdCustom(false));
+
+// ---------------------------------------------------------------- the robot's loudspeaker
+let speaker = null, tones = null;
+function sound(m) {
+  if (tones) { tones.disconnect(); tones = null; }
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  if (m.stop) return;
+  const loud = Math.min(1, m.volume / 100);
+  toast(m.text ? `The robot says: “${m.text}”` : `Sound: ${m.name}`);
+  if (m.text) {
+    if (window.speechSynthesis) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(m.text), { lang: m.language, volume: loud }));
+    return;
+  }
+  speaker = speaker || new AudioContext();
+  speaker.resume();                 // a browser stays silent until somebody has clicked in the page
+  setTimeout(() => { if (speaker.state !== 'running') toast('The robot plays a sound. Click once in this page, then the browser lets you hear it.'); }, 300);
+  const now = speaker.currentTime + 0.03, all = tones = speaker.createGain();
+  all.gain.value = 0.22 * loud; all.connect(speaker.destination);
+  for (const [high, from, long] of m.tones) {
+    const start = Math.max(from, m.start), end = Math.min(from + long, m.end);
+    if (end - start < 0.02) continue;
+    const wave = speaker.createOscillator(), swell = speaker.createGain(), at = now + start - m.start;
+    wave.type = 'triangle'; wave.frequency.value = high;
+    swell.gain.setValueAtTime(0, at); swell.gain.linearRampToValueAtTime(1, at + 0.015); swell.gain.exponentialRampToValueAtTime(0.01, at + end - start);
+    wave.connect(swell).connect(all); wave.start(at); wave.stop(at + end - start);
+  }
+}
 function lineNews(m) {              // from the running program: the line that comes next
   if (m.done) { runLine = 0; paused = false; showValues(m.values, 'Values at the end'); }
   else {

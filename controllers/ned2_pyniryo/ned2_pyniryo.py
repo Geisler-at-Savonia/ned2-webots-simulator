@@ -554,7 +554,7 @@ class Ned2(Commands, Supervisor):
             self.part_at_random(self.scene.number("part", int(name)))
 
     def cmd_custom_button_state(self):
-        return [False]
+        return [self.panel is not None and self.panel.custom_button()]
 
     def cmd_sim_put_part_on_belt(self, n, belt=1):
         if int(belt) not in self.belts:
@@ -579,21 +579,10 @@ class Ned2(Commands, Supervisor):
         r, g, b = (int(min(255, max(0, v))) for v in color[:3])
         self.led.set(r << 16 | g << 8 | b)
 
-    # sounds: shown as text, not played
-    def cmd_get_sounds(self):
-        return [[]]
-
-    def cmd_play_sound(self, name, *rest):
-        print(f"Sound: {name}")
-
-    def cmd_say(self, text, language=0):
-        print(f"The robot says: {text}")
-
-    def cmd_stop_sound(self):
-        pass
-
-    def cmd_set_volume(self, percent):
-        pass
+    def sound(self, **what):
+        """The page plays it: it has a loudspeaker, Webots does not."""
+        if self.panel:
+            self.panel.send("sound", volume=self.volume, **what)
 
     # only in the simulator: what the keys do, for test programs
     def cmd_sim_put_part(self, n, x, y, turn=0.0, sheet=1):

@@ -93,7 +93,7 @@ class Plan(Commands):
     def __init__(self, job):
         self.switch_on()
         self.path, self.now, self.asked, self.doing = job["path"], 0.0, 0, None
-        self.steps, self.labels, self.sounds, self.moves = [], {}, {}, 0
+        self.steps, self.labels, self.moves = [], {}, 0
         self.first, self.ended = None, 0.0                  # when the first command began and the last one ended
         self.scene = Table(self, job["layout"], job["heights"])
         self.belts = {int(n): Belt(self, int(n), state) for n, state in job["belts"].items()}
@@ -261,26 +261,8 @@ class Plan(Commands):
     def cmd_get_camera_intrinsics(self):
         raise Stop("picture")
 
-    def cmd_get_sounds(self):
-        return [list(self.sounds)]
-
-    def cmd_get_sound_duration(self, name):
-        return [self.sounds.get(name, 1.0)]
-
-    def cmd_play_sound(self, name, wait_end="TRUE", start=0, end=0):
-        if wait_end == "TRUE":
-            self.wait(max(0.0, (float(end) or self.sounds.get(name, 1.0)) - float(start)))
-        return [1, "Success"]
-
-    def cmd_say(self, text, language=0):
-        self.wait(0.5 + 0.07 * len(str(text)))
-        return [1, "Success"]
-
-    def cmd_stop_sound(self):
-        return [1, "Success"]
-
-    def cmd_set_volume(self, percent):
-        return [1, "Success"]
+    def sound(self, **what):
+        pass
 
     # ------------------------------------------------------------------ one command of the program
     def running(self):
@@ -454,9 +436,9 @@ def main():
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         finish({"steps": [], "time": 0, "unclear": True})   # somebody is in the middle of a line
     plan = Plan(job)
-    plan.labels, plan.sounds = labels_of(tree), job["sounds"]
+    plan.labels = labels_of(tree)
     sys.path[0] = os.path.dirname(path)                     # the program's own folder, not this one
-    for name in ("commands", "conveyor", "kinematics", "niryo_vision", "niryo_vision.enums", "scene", "tool"):
+    for name in ("commands", "conveyor", "kinematics", "niryo_vision", "niryo_vision.enums", "scene", "sounds", "tool"):
         sys.modules.pop(name, None)                         # a program may have a file with one of these names
     sys.argv, sys.dont_write_bytecode = [path], True
     sys.stdout = sys.stderr = Nowhere()

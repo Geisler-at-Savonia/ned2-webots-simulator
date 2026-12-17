@@ -120,6 +120,7 @@ class Panel:
         self.page, self.view_sum = page_sum(), page_sum("view3d/view3d.js", "view3d/model.json")
         self.filmed = 0.0                       # when a page last asked for the camera picture
         self.planner = Planner(self.send)
+        self.custom_until, self.custom_asked = 0.0, 0.0             # the CUSTOM button: pressed until then; when a program last asked for it
         self.first_table = self.table()
 
     # ------------------------------------------------------------------ talking to the page
@@ -316,6 +317,7 @@ class Panel:
             "collision": robot.collision,
             "open": bool(robot.finger_positions().min() + GAP > 0.015) if robot.tool.kind == "jaws" else not robot.holding,
             "mounted": robot.tool.key,
+            "custom": time.time() - self.custom_asked < 5,
             "moving": self.working,
             "running": self.program_runs(),
             "on_real": self.on_real and self.program_runs(),
@@ -789,10 +791,18 @@ class Panel:
             results.append({"key": item["key"], "problem": problem})
         self.send("checked", results=results)
 
+    def do_custom(self, m):
+        """The CUSTOM button: the page says twice a second that it is held. A short press lasts long enough for a program that looks ten times a second."""
+        self.custom_until = time.time() + (1.0 if m["down"] else 0.3)
+
+    def custom_button(self):
+        self.custom_asked = time.time()
+        return time.time() < self.custom_until
+
     def do_plan(self, m):
         """Where would this program move the arm, starting from here? The answer comes later: see planner.py."""
         path = os.path.join(str(self.programs), "program.py")               # the folder it would run in
-        self.planner.ask({**self.robot.snapshot(), "code": str(m["code"]), "path": path, "sounds": {}}, m.get("about"))
+        self.planner.ask({**self.robot.snapshot(), "code": str(m["code"]), "path": path}, m.get("about"))
 
     # ------------------------------------------------------------------ the student's program
     def program_runs(self):
@@ -873,5 +883,6 @@ class Panel:
         if self.program_runs():
             self.killed.add(self.program)
             self.program.kill()
+            self.send("sound", stop=True)
             if not quiet:
                 self.output.put("\n[stopped by you]\n" + ("The robot still finishes the command it is in, then it stands still.\n" if self.on_real else ""))
