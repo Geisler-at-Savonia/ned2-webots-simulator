@@ -14,6 +14,7 @@ from pathlib import Path
 import pyniryo.api.tcp_client as tcp_client
 from pyniryo import NiryoRobot, ObjectColor, ObjectShape, PoseObject
 
+sys.dont_write_bytecode = True                              # files it left here would stay behind when the simulator is uninstalled
 sys.path.append(str(Path(__file__).resolve().parents[1] / "controllers" / "ned2_pyniryo"))
 from planner import Planner                                 # noqa: E402
 
