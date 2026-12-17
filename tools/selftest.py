@@ -55,6 +55,8 @@ def plan(code):
 
 
 def main():
+    if sim("SIM_SNAPSHOT")[0]["tool"] != "GRIPPER_1":
+        sys.exit("Put the standard gripper on the arm first: control panel, Robot, Tool.")
     robot = NiryoRobot("127.0.0.1")
     robot.calibrate_auto()
     robot.update_tool()

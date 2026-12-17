@@ -245,7 +245,7 @@ place. The robot answers one program at a time.
 | | |
 |---|---|
 | **Arm** | six joints with the limits, speeds and accelerations of the Ned2; joint moves, pose moves, linear moves, trajectories, frames, saved poses, collision detection |
-| **Tools** | *Gripper 1* (standard), *Gripper 2* (large), *Gripper 3* (adaptive), vacuum cup, electromagnet. Grippers hold parts by friction, so a pick that is 5 mm off along the jaws can miss. Cup and magnet have to touch the top of a part |
+| **Tools** | *Gripper 1* (standard), *Gripper 2* (large), *Gripper 3* (adaptive), vacuum cup, electromagnet. Grippers hold parts by friction, so a pick that is 5 mm off along the jaws can miss. Cup and magnet have to touch the top of a part, here 12 mm above the sheet: `vision_pick("W1", height_offset=0.012)` |
 | **Camera** | a camera on the wrist. The picture goes through Niryo's own image processing, so `vision_pick`, `detect_object` and the like behave as on the robot, also when a marker is hidden |
 | **Conveyors** | up to two, each with an IR sensor |
 | **Inputs and outputs** | the IR sensors are on DI5 (conveyor 1) and DI4 (conveyor 2); outputs are remembered; the LED ring shows its colour |
