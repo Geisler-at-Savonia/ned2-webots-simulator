@@ -5,6 +5,9 @@ Run it after changing a number here:  python tools/make_proto.py   (needs numpy)
 import numpy as np
 from math import cos, sin, pi, radians, atan2, sqrt
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "controllers" / "ned2_pyniryo"))
+from tool import D, FINGER, GAP, LOOKS, TOOLS, body_text, jaw_box, jaw_text
 
 def rpy(r, p, y):
     cr, sr, cp, sp, cy, sy = cos(r), sin(r), cos(p), sin(p), cos(y), sin(y)
@@ -18,9 +21,6 @@ def aa(r, p=None, y=None):
     else: v = np.array([R[2,1]-R[1,2], R[0,2]-R[2,0], R[1,0]-R[0,1]])/(2*np.sin(a))
     return " ".join(f"{x:.6g}" for x in (*v, a))
 f3 = lambda v: " ".join(f"{x:.6g}" for x in v)
-# What the surfaces look like: colour, roughness, metalness, after photos of a Ned2. The page has the same in LOOK (view3d.js).
-LOOKS = {"blue": ("0.03 0.35 0.78", 0.45, 0), "dark": ("0.022 0.022 0.026", 0.5, 0), "metal": ("0.58 0.59 0.61", 0.35, 0.25),
-         "light": ("0.75 0.75 0.72", 0.5, 0), "lamp": ("0.1 0.35 1", 0.4, 0)}
 DARK = "0.05 0.05 0.06"
 MESHES = Path(__file__).resolve().parents[1] / "protos" / "meshes"
 def look(c, rough=0.55): return f"PBRAppearance {{ baseColor {c} roughness {rough} metalness 0 }}"
@@ -48,25 +48,23 @@ L = [
  ("wrist", (0,0,.17), (-H,0,0), .42, (-.005,.01,0), (0,0,0), [box((-.01,0,-.003), (.05,.034,.048))], (-110.01,110.17), 12),
  ("hand", (.00925,-.0197,0), (H,0,0), .1, (0,0,.03), (0,0,-H), [], (-144.96,144.96), 12),
 ]
-D = .0285                    # flange: 28.5 mm in front of joint 6
-G = (-.007, 0, D+.003)       # gripper base on the flange
-TIP = D+.003+.0796           # fingertips
-GAP = .01034                 # half of the jaw opening when the finger joint is at 0
+# The tool: the controller exchanges it while the simulation runs, through the PROTO's last fields. They start with the
+# standard gripper. The two jaws stay in their places, also when the tool has none.
+TOOL = TOOLS["GRIPPER_1"]
 
 def finger(n, s):
-    y = s*GAP
     return f"""SliderJoint {{
-  jointParameters JointParameters {{ axis 0 {s} 0 minStop -0.0103 maxStop 0.0102 }}
+  jointParameters JointParameters {{ axis 0 {s} 0 minStop -0.0103 maxStop 0.0398 }}
   device [
-    LinearMotor {{ name "finger_{n}" maxVelocity 0.05 acceleration -1 maxForce 20 minPosition -0.0102 maxPosition 0.0101 controlPID 60 0 0 }}
+    LinearMotor {{ name "finger_{n}" maxVelocity 0.1 acceleration -1 maxForce 20 minPosition -0.0102 maxPosition 0.0397 controlPID 60 0 0 }}
     PositionSensor {{ name "finger_{n}_sensor" resolution -1 }}
   ]
   endPoint Solid {{
-    translation {f3((.00755, y, TIP))}
+    translation {f3((FINGER[0], s*FINGER[1], FINGER[2]))}
     name "finger {n}"
     contactMaterial "jaw"
-    children [ {mesh(f"mors_{n}", (0,0,0), "0.12 0.12 0.13")} ]
-    boundingObject {box((-.00575, s*.0045, -.0150), (.0215,.009,.030))}
+    children IS jaw{n}
+    boundingObject Pose {{ translation IS jaw{n}At children [ Box {{ size IS jawSize }} ] }}
     {phys(.04, (-.005, s*.0067, -.024))}
   }}
 }}"""
@@ -83,8 +81,8 @@ camera = f"""Pose {{
     Camera {{ translation 0.0075 0 0 name "camera" fieldOfView 1.21 width 640 height 480 near 0.01 far 2 antiAliasing TRUE noise IS cameraNoise }}
   ]
 }}"""
-gripper = [f"Pose {{ translation {f3(G)} rotation {aa(-H,0,0)} children [ {mesh('base_gripper_1', (0,0,0), DARK)} ] }}", finger(1, 1), finger(2, -1)]
-grip_col = [box((0,0,.015), (.021,.021,.03)), box((-.007,0,D+.003+.022), (.03,.058,.044))]
+gripper = ["Group { children IS tool }", finger(1, 1), finger(2, -1)]
+grip_col = [box((0,0,.015), (.021,.021,.03)), "Pose { translation IS bodyAt children [ Box { size IS bodySize } ] }"]
 
 def solid(i):
     n, xyz, r, m, com, mr, shapes, lim, tq = L[i]
@@ -120,7 +118,7 @@ base = [link("base", (0,0,0)),
 out = f"""#VRML_SIM R2027a utf8
 # license: GNU General Public License v3.0 (see ../LICENSE)
 # license url: https://www.gnu.org/licenses/gpl-3.0.html
-# Niryo Ned2 with Gripper 1 and camera (vision set).
+# Niryo Ned2 with camera (vision set) and, at the start, Gripper 1.
 # Lengths, joint limits, weights and the 3D models come from Niryo's ned_ros v5.9.0
 # (https://github.com/NiryoRobotics/ned_ros, GPL-3.0). The collision shapes are simplified boxes and cylinders.
 # The camera sits where it is on a side-view photo of a Ned2 (42 mm from the gripper axis, tilted 13 degrees);
@@ -132,6 +130,15 @@ PROTO Ned2 [
   field SFString   controller  "ned2_pyniryo"
   field MFString   controllerArgs []
   field SFFloat    cameraNoise 0.008
+  # the mounted tool: see controllers/ned2_pyniryo/tool.py
+  field MFNode     tool [ """ + "\n".join(body_text(TOOL, "meshes")) + """ ]
+  field MFNode     jaw1 [ """ + "\n".join(jaw_text(TOOL, 1, "meshes")) + """ ]
+  field MFNode     jaw2 [ """ + "\n".join(jaw_text(TOOL, 2, "meshes")) + f""" ]
+  field SFVec3f    jaw1At {f3(jaw_box(TOOL, 1, 0))}
+  field SFVec3f    jaw2At {f3(jaw_box(TOOL, -1, 0))}
+  field SFVec3f    jawSize {f3(TOOL.jaw_size)}
+  field SFVec3f    bodyAt {f3(TOOL.body_at)}
+  field SFVec3f    bodySize {f3(TOOL.body_size)}
 ]
 {{
 Robot {{

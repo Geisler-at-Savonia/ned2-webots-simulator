@@ -1,7 +1,7 @@
 #VRML_SIM R2027a utf8
 # license: GNU General Public License v3.0 (see ../LICENSE)
 # license url: https://www.gnu.org/licenses/gpl-3.0.html
-# Niryo Ned2 with Gripper 1 and camera (vision set).
+# Niryo Ned2 with camera (vision set) and, at the start, Gripper 1.
 # Lengths, joint limits, weights and the 3D models come from Niryo's ned_ros v5.9.0
 # (https://github.com/NiryoRobotics/ned_ros, GPL-3.0). The collision shapes are simplified boxes and cylinders.
 # The camera sits where it is on a side-view photo of a Ned2 (42 mm from the gripper axis, tilted 13 degrees);
@@ -13,6 +13,15 @@ PROTO Ned2 [
   field SFString   controller  "ned2_pyniryo"
   field MFString   controllerArgs []
   field SFFloat    cameraNoise 0.008
+# the mounted tool: see controllers/ned2_pyniryo/tool.py
+  field MFNode     tool [ Pose { translation -0.007 0 0.0315 rotation 1 0 0 -1.5708 children [ Shape { appearance PBRAppearance { baseColor 0.022 0.022 0.026 roughness 0.5 metalness 0 } geometry Mesh { url "meshes/base_gripper_1.stl" } } ] } ]
+  field MFNode     jaw1 [ Pose { translation 0.00000 0.00000 0.00000 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.12 0.12 0.13 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/mors_1.stl" } } ] } ]
+  field MFNode     jaw2 [ Pose { translation 0.00000 0.00000 0.00000 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.12 0.12 0.13 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/mors_2.stl" } } ] } ]
+  field SFVec3f    jaw1At -0.00575 0.0045 -0.015
+  field SFVec3f    jaw2At -0.00575 -0.0045 -0.015
+  field SFVec3f    jawSize 0.0215 0.009 0.03
+  field SFVec3f    bodyAt -0.007 0 0.0535
+  field SFVec3f    bodySize 0.03 0.058 0.044
 ]
 {
   Robot {
@@ -136,39 +145,39 @@ PROTO Ned2 [
                                           Pose { rotation 0 0 -1 1.5708 children [
                                               Shape { appearance PBRAppearance { baseColor 0.58 0.59 0.61 roughness 0.35 metalness 0.25 } geometry Mesh { url "meshes/hand_metal.stl" } }
                                             ] }
-                                          Pose { translation -0.007 0 0.0315 rotation -1 0 0 1.5708 children [ Pose { rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.05 0.05 0.06 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/base_gripper_1.stl" } } ] } ] }
+                                          Group { children IS tool }
                                           SliderJoint {
-                                            jointParameters JointParameters { axis 0 1 0 minStop -0.0103 maxStop 0.0102 }
+                                            jointParameters JointParameters { axis 0 1 0 minStop -0.0103 maxStop 0.0398 }
                                             device [
-                                              LinearMotor { name "finger_1" maxVelocity 0.05 acceleration -1 maxForce 20 minPosition -0.0102 maxPosition 0.0101 controlPID 60 0 0 }
+                                              LinearMotor { name "finger_1" maxVelocity 0.1 acceleration -1 maxForce 20 minPosition -0.0102 maxPosition 0.0397 controlPID 60 0 0 }
                                               PositionSensor { name "finger_1_sensor" resolution -1 }
                                             ]
                                             endPoint Solid {
                                               translation 0.00755 0.01034 0.1111
                                               name "finger 1"
                                               contactMaterial "jaw"
-                                              children [ Pose { rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.12 0.12 0.13 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/mors_1.stl" } } ] } ]
-                                              boundingObject Pose { translation -0.00575 0.0045 -0.015 children [ Box { size 0.0215 0.009 0.03 } ] }
+                                              children IS jaw1
+                                              boundingObject Pose { translation IS jaw1At children [ Box { size IS jawSize } ] }
                                               physics Physics { density -1 mass 0.04 centerOfMass [ -0.005 0.0067 -0.024 ] }
                                             }
                                           }
                                           SliderJoint {
-                                            jointParameters JointParameters { axis 0 -1 0 minStop -0.0103 maxStop 0.0102 }
+                                            jointParameters JointParameters { axis 0 -1 0 minStop -0.0103 maxStop 0.0398 }
                                             device [
-                                              LinearMotor { name "finger_2" maxVelocity 0.05 acceleration -1 maxForce 20 minPosition -0.0102 maxPosition 0.0101 controlPID 60 0 0 }
+                                              LinearMotor { name "finger_2" maxVelocity 0.1 acceleration -1 maxForce 20 minPosition -0.0102 maxPosition 0.0397 controlPID 60 0 0 }
                                               PositionSensor { name "finger_2_sensor" resolution -1 }
                                             ]
                                             endPoint Solid {
                                               translation 0.00755 -0.01034 0.1111
                                               name "finger 2"
                                               contactMaterial "jaw"
-                                              children [ Pose { rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.12 0.12 0.13 roughness 0.55 metalness 0 } geometry Mesh { url "meshes/mors_2.stl" } } ] } ]
-                                              boundingObject Pose { translation -0.00575 -0.0045 -0.015 children [ Box { size 0.0215 0.009 0.03 } ] }
+                                              children IS jaw2
+                                              boundingObject Pose { translation IS jaw2At children [ Box { size IS jawSize } ] }
                                               physics Physics { density -1 mass 0.04 centerOfMass [ -0.005 -0.0067 -0.024 ] }
                                             }
                                           }
                                         ]
-                                        boundingObject Group { children [ Pose { translation 0 0 0.015 children [ Box { size 0.021 0.021 0.03 } ] } Pose { translation -0.007 0 0.0535 children [ Box { size 0.03 0.058 0.044 } ] } ] }
+                                        boundingObject Group { children [ Pose { translation 0 0 0.015 children [ Box { size 0.021 0.021 0.03 } ] } Pose { translation IS bodyAt children [ Box { size IS bodySize } ] } ] }
                                         physics Physics { density -1 mass 0.1 centerOfMass [ 0 0 0.03 ] }
                                       }
                                     }

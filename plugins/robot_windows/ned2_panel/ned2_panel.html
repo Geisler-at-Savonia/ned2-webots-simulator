@@ -319,9 +319,11 @@
     <table id="jogjoints"></table>
     <div class="row" style="margin-top:12px">
       <button id="home">Home position</button>
-      <button id="down" title="Turns the gripper so that it points straight down (roll 0, pitch 1.57) without moving its tip">Gripper straight down</button>
+      <button id="down" title="Turns the tool so that it points straight down (roll 0, pitch 1.57) without moving its tip">Point straight down</button>
       <button id="open">Open gripper</button>
       <button id="close">Close gripper</button>
+      <label title="The tool on the arm. Changing it sends the arm to its home position. On the real robot, switch the robot off before you change the tool.">Tool
+        <select id="tool"></select></label>
       <label class="push" title="For Home, saved positions and single steps. A program sets its own speed with robot.set_arm_max_velocity.">Speed of moves
         <select id="speed"><option>10</option><option>25</option><option>50</option><option selected>100</option></select> %</label>
     </div>
@@ -738,6 +740,10 @@ $('jogjoints').innerHTML = [0, 1, 2, 3, 4, 5].map(n => `<tr><td class="name"><b>
 const fix = (v, digits) => (Math.abs(v) < 0.5 * 10 ** -digits ? 0 : v).toFixed(digits);
 const deg = v => fix(v * 180 / Math.PI, 1) + '°';
 let shownLists = '';
+const TOOLS = { NONE: 'no tool', GRIPPER_1: 'Gripper 1 (standard)', GRIPPER_2: 'Gripper 2 (large)', GRIPPER_3: 'Gripper 3 (adaptive)', GRIPPER_4: 'Gripper 4',
+  VACUUM_PUMP_1: 'Vacuum cup', VACUUM_PUMP_2: 'Vacuum cup 2', ELECTROMAGNET_1: 'Electromagnet' };
+const HOLDS = { VACUUM_PUMP_1: ['Vacuum on', 'Vacuum off'], ELECTROMAGNET_1: ['Magnet on', 'Magnet off'] };      // the others close and open
+$('tool').innerHTML = ['GRIPPER_1', 'GRIPPER_2', 'GRIPPER_3', 'VACUUM_PUMP_1', 'ELECTROMAGNET_1'].map(t => `<option value="${t}">${TOOLS[t]}</option>`).join('');
 function show() {
   const s = state;
   AXES.forEach((a, i) => {
@@ -765,6 +771,11 @@ function show() {
   $('status').className = s.on_real ? 'real' : s.running || s.moving ? 'busy' : '';
   controls();
   $('open').disabled = s.open; $('close').disabled = !s.open;
+  const [hold, letGo] = HOLDS[s.mounted] || ['Close gripper', 'Open gripper'];
+  $('close').textContent = hold; $('open').textContent = letGo;
+  document.querySelector('[data-rec=close]').textContent = '+ ' + hold; document.querySelector('[data-rec=open]').textContent = '+ ' + letGo;
+  $('tool').disabled = s.running; $('jaws').hidden = s.mounted in HOLDS;
+  if (document.activeElement !== $('tool')) $('tool').value = s.mounted;
   if (document.activeElement !== $('speed')) $('speed').value = [10, 25, 50, 100].includes(s.speed) ? s.speed : 100;
   showTable();
   $('mirrortext').textContent = s.mirror.text;
@@ -888,6 +899,7 @@ $('home').onclick = () => send('home');
 $('down').onclick = () => send('point_down');
 $('open').onclick = () => send('gripper', { open: true });
 $('close').onclick = () => send('gripper', { open: false });
+$('tool').onchange = () => { send('tool', { tool: $('tool').value }); $('tool').blur(); };
 $('speed').onchange = () => send('speed', { percent: +$('speed').value });
 $('clear').onclick = () => send('clear_collision');
 $('quit').onclick = () => { if (confirm('Close the simulator? Your program is kept in this page. If you changed the sheets or conveyors, the table is kept as the layout “Last table”.')) send('quit'); };
@@ -909,7 +921,7 @@ function showTab(tab) {
 const SHAPE = 'ObjectShape.SQUARE, ObjectShape.CIRCLE or ObjectShape.ANY (any shape)';
 const COLOR = 'ObjectColor.RED, ObjectColor.GREEN, ObjectColor.BLUE or ObjectColor.ANY (any colour)';
 const WS = 'Name of the workspace in quotes: the four markers the robot was taught. In the simulator "W1" is the first sheet and "C1" the first conveyor.';
-const HEIGHT = 'Metres added to the height of the grip. 0.0 grips at the sheet; a negative value goes lower, a positive value stays higher.';
+const HEIGHT = 'Metres added to the height of the grip. 0.0 grips at the sheet; a negative value goes lower, a positive value stays higher. The vacuum cup and the magnet need the height of the part, 0.012 for the parts here.';
 const POSITION = 'A PoseObject(x, y, z, roll, pitch, yaw) or a JointsPosition(j1 … j6).';
 const PIN = 'The connector on the back of the robot, e.g. PinID.DI5 (inputs DI1–DI5, outputs DO1–DO4).';
 const BELT = 'What robot.set_conveyor() gave back.';
@@ -938,12 +950,18 @@ const METHODS = {
     { place_position: POSITION + ' The position where the gripper opens.' }, '', 'place(PoseObject(0.0, -0.25, 0.01, 0.0, 1.57, -1.57)|)'],
   pick_and_place: [['pick_pose', 'place_pos', 'dist_smoothing=0.0'], 'One pick followed by one place.',
     { pick_pose: 'Where to pick: a PoseObject.', place_pos: 'Where to place: a PoseObject.', dist_smoothing: 'Leave it out.' }, '', 'pick_and_place(|)'],
-  grasp_with_tool: [[], 'Closes the gripper (with a vacuum pump: sucks).', {}, '', ''],
-  release_with_tool: [[], 'Opens the gripper (with a vacuum pump: lets go).', {}, '', ''],
+  grasp_with_tool: [[], 'Takes the part: closes the gripper, or switches the vacuum or the magnet on.', {}, '', ''],
+  release_with_tool: [[], 'Lets go: opens the gripper, or switches the vacuum or the magnet off.', {}, '', ''],
   open_gripper: [['speed=500', 'max_torque_percentage=100', 'hold_torque_percentage=30'], 'Opens the gripper. All values can be left out.',
     { speed: '100 (slow) to 1000 (fast).', max_torque_percentage: 'Force while moving, 0 to 100.', hold_torque_percentage: 'Force while holding, 0 to 100.' }, '', 'open_gripper()|'],
   close_gripper: [['speed=500', 'max_torque_percentage=100', 'hold_torque_percentage=20'], 'Closes the gripper. All values can be left out.',
     { speed: '100 (slow) to 1000 (fast).', max_torque_percentage: 'Force while closing, 0 to 100.', hold_torque_percentage: 'Force while holding, 0 to 100.' }, '', 'close_gripper()|'],
+  pull_air_vacuum_pump: [[], 'Switches the vacuum on. grasp_with_tool does the same and works with every tool.', {}, '', ''],
+  push_air_vacuum_pump: [[], 'Switches the vacuum off and lets go of the part. release_with_tool does the same.', {}, '', ''],
+  setup_electromagnet: [['pin_id'], 'Tells the robot on which output its electromagnet is. The robot does not notice the magnet by itself, so a program needs this once.',
+    { pin_id: 'PinID.DO4, where the magnet’s plug on the arm is.' }, '', 'setup_electromagnet(PinID.DO4|)'],
+  activate_electromagnet: [['pin_id'], 'Switches the electromagnet on. The real one holds only steel; in the simulator every part counts as steel.', { pin_id: 'PinID.DO4.' }, '', 'activate_electromagnet(PinID.DO4|)'],
+  deactivate_electromagnet: [['pin_id'], 'Switches the electromagnet off.', { pin_id: 'PinID.DO4.' }, '', 'deactivate_electromagnet(PinID.DO4|)'],
   vision_pick: [['workspace_name', 'height_offset=0.0', 'shape=ObjectShape.ANY', 'color=ObjectColor.ANY', 'obs_pose=None'],
     'Looks at the workspace with the camera, picks one part that fits, and lifts it. The camera must see all four markers of the workspace before this line: move the arm above it first.',
     { workspace_name: WS, height_offset: HEIGHT, shape: SHAPE, color: COLOR, obs_pose: 'A pose to look from. Leave it out: the robot then looks from where it is.' },
@@ -991,8 +1009,7 @@ const METHODS = {
 const OLD = { move_pose: 'move', move_joints: 'move', move_linear_pose: 'move', move_relative: 'move', move_linear_relative: 'move',
   pick_from_pose: 'pick', place_from_pose: 'place', shift_linear_pose: 'shift_pose', jog_joints: 'jog', jog_pose: 'jog',
   execute_trajectory_from_poses: 'execute_trajectory', execute_trajectory_from_poses_and_joints: 'execute_trajectory' };
-const NOT_SIMULATED = new Set(('activate_electromagnet deactivate_electromagnet setup_electromagnet get_gripper_specs get_sound_duration '
-  + 'pull_air_vacuum_pump push_air_vacuum_pump save_last_learned_trajectory update_trajectory_infos').split(' '));
+const NOT_SIMULATED = new Set(('get_sound_duration save_last_learned_trajectory update_trajectory_infos').split(' '));
 const ALL_METHODS = new Set(('activate_electromagnet analog_read analog_write calibrate calibrate_auto clean_trajectory_memory '
   + 'clear_collision_detected close_connection close_gripper connect control_conveyor control_gripper deactivate_electromagnet '
   + 'delete_dynamic_frame delete_pose delete_trajectory delete_workspace detect_object digital_read digital_write edit_dynamic_frame '
@@ -1022,7 +1039,7 @@ const ENUMS = {
   PinMode: { INPUT: '', OUTPUT: '' },
   ConveyorDirection: { FORWARD: '', BACKWARD: '' },
   RobotAxis: { X: 'along x', Y: 'along y', Z: 'up and down', ROLL: 'turn about x', PITCH: 'turn about y', YAW: 'turn about z' },
-  ToolID: { NONE: '', GRIPPER_1: 'the standard gripper', GRIPPER_2: 'the large gripper', GRIPPER_3: 'the adaptive gripper', ELECTROMAGNET_1: '', VACUUM_PUMP_1: '', VACUUM_PUMP_2: '' },
+  ToolID: { NONE: '', GRIPPER_1: 'the standard gripper', GRIPPER_2: 'the large gripper', GRIPPER_3: 'the adaptive gripper', ELECTROMAGNET_1: 'the electromagnet', VACUUM_PUMP_1: 'the vacuum cup', VACUUM_PUMP_2: '' },
   CalibrateMode: { AUTO: '', MANUAL: '' },
 };
 // things that are not robot.something
@@ -1417,8 +1434,8 @@ const COMMANDS = {
     ['read the joint angles', 'joints = robot.get_joints()\nprint(joints)'],
   ],
   'Gripper': [
-    ['open the gripper', 'robot.release_with_tool()'],
-    ['close the gripper', 'robot.grasp_with_tool()'],
+    ['open the gripper (vacuum or magnet off)', 'robot.release_with_tool()'],
+    ['close the gripper (vacuum or magnet on)', 'robot.grasp_with_tool()'],
     ['pick: open, go down, close, go up', 'robot.pick(PoseObject(0.25, 0.0, 0.0, 0.0, 1.57, 0.0))'],
     ['place: go down, open, go up', 'robot.place(PoseObject(0.0, -0.25, 0.01, 0.0, 1.57, -1.57))'],
   ],
@@ -2212,7 +2229,6 @@ const real = (what, values) => send('real', { what, ...values });
 $('realcheck').onclick = () => { localStorage.setItem('ned2.realip', $('realip').value.trim()); real('about', { address: $('realip').value }); };
 $('realip').addEventListener('keydown', e => { if (e.key === 'Enter') $('realcheck').click(); });
 $('realclose').onclick = () => real('close');
-const TOOLS = { NONE: 'no tool', GRIPPER_1: 'Gripper 1 (standard)', GRIPPER_2: 'Gripper 2 (large)', GRIPPER_3: 'Gripper 3 (adaptive)', GRIPPER_4: 'Gripper 4', ELECTROMAGNET_1: 'electromagnet', VACUUM_PUMP_1: 'vacuum pump' };
 function usedNames(text) {          // the workspaces and saved positions a program names in quotes
   const bare = text.replace(/#[^\n]*/g, ''), find = pattern => new Set([...bare.matchAll(pattern)].map(m => m[1]));
   const ws = find(/\b(?:vision_pick|detect_object|move_to_object|get_target_pose_from_cam|get_target_pose_from_rel|get_workspace_ratio|get_workspace_points)\(\s*(?:workspace_name\s*=\s*)?["']([^"']+)["']/g);
@@ -2227,7 +2243,7 @@ function showReal() {
   $('realcheck').disabled = !!r.busy; $('realclose').disabled = !info && !r.busy;
   $('realtext').textContent = r.text; $('realtext').className = r.bad ? 'bad' : '';
   put($('realinfo'), !info ? '' : [
-    [info.tool === 'GRIPPER_1', `tool: ${TOOLS[info.tool] || esc(info.tool)}${info.tool === 'GRIPPER_1' ? '' : '. The simulator has Gripper 1, so heights and grips can differ'}`],
+    [info.tool === state.mounted, `tool: ${TOOLS[info.tool] || esc(info.tool)}${info.tool === state.mounted ? '' : `. The simulator has ${TOOLS[state.mounted]}, so heights and grips can differ`}`],
     [!info.calibrate, info.calibrate ? 'the motors need a calibration: the program does it when it calls calibrate_auto()' : 'motors calibrated'],
     [!info.fault, info.fault ? 'the robot reports: ' + esc(info.fault) : 'no fault reported'],
   ].map(([good, text]) => `<span class="chip ${good ? 'yes' : 'no'}" style="padding-right:10px">${text}</span>`).join('') + `<button data-real="tool" ${idle ? '' : 'disabled'}>Find the tool</button>`

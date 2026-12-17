@@ -1,6 +1,6 @@
 """Writes the robot and the belt for the page's 3D view: ../plugins/robot_windows/ned2_panel/view3d/model.json
 
-The same numbers and 3D models as in Webots: from make_proto.py, scene.py and ../protos/meshes. Corners that several
+The same numbers and 3D models as in Webots: from make_proto.py, scene.py, tool.py and ../protos/meshes. Corners that several
 triangles share are stored once, with rounded edges where the surface is round, so the file is small and looks smooth.
 Webots serves only files with well-known endings to the page, so the numbers are packed as base64 in a .json file.
 
@@ -18,8 +18,9 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "controllers" / "ned2_pyniryo")]
 import kinematics as arm
-from make_proto import CAM, G, GAP, H, L, TIP, colours, rpy
+from make_proto import CAM, L, colours, rpy
 from scene import BELT_TOP, CLIP_TOP, belt_shapes
+from tool import D, FINGER, GAP, TOOLS, arm_place, jaw_place, look_of
 
 EDGE = np.cos(np.radians(38))               # surfaces that meet at a larger angle keep a sharp edge
 
@@ -86,7 +87,27 @@ links = [{"name": "base", "place": place(), "shapes": surfaces("base")}]
 for (name, xyz, turn, _, _, mesh_turn, *_), (axis_xyz, axis_turn) in zip(L, arm.JOINTS):
     assert np.allclose(xyz, axis_xyz) and np.allclose(turn, axis_turn), "make_proto.py and kinematics.py disagree"
     links.append({"name": name, "place": place(xyz, turn), "shapes": surfaces(name, mesh_turn)})
-links[-1]["shapes"].append({"mesh": "base_gripper_1", "place": place(G, (-H, 0, 0)), "look": "dark"})
+
+
+def mounted(tool):
+    """A tool for the page: its body, and the places of its jaws and arms at some openings. The page draws what is between them."""
+    steps = np.linspace(tool.closed, tool.widest(), 15 if tool.swing else 2) if tool.kind == "jaws" else [0.0]
+    pieces = []
+    for side in (1, -1):
+        for arm_ in tool.arms:
+            at = [(*spot, turn, stretch) for spot, turn, stretch in (arm_place(tool, arm_, side, step) for step in steps)]
+            pieces.append({"shapes": [arm_[0]], "half": side < 0, "side": side, "at": at})
+        if tool.finger:
+            spots = [np.add(jaw_place(tool, side, step)[0], (FINGER[0], side * (GAP + step), FINGER[2])) for step in steps]
+            files = [file.replace("mors_1", "mors_1" if side > 0 else "mors_2") for file in tool.finger]
+            pieces.append({"shapes": files, "half": jaw_place(tool, side, 0)[1] > 0, "side": side, "at": [(*spot, 0.0, 1.0) for spot in spots]})
+    for piece in pieces:
+        piece["shapes"] = [{"mesh": file, "look": look_of(file)} for file in piece["shapes"]]
+        piece["at"] = [[round(float(v), 5) for v in at] for at in piece["at"]]
+    body = place((-.007, 0, D + .003), (-np.pi / 2, 0, 0)) if tool.key == "GRIPPER_1" else place()
+    return {"name": tool.name, "kind": tool.kind, "from": round(float(steps[0]), 5), "to": round(float(steps[-1]), 5),
+            "body": [{"mesh": file, "look": look_of(file), "place": body} for file in tool.body], "pieces": pieces}
+
 
 boxes, rods, eye_boxes, eye_rods = belt_shapes("band")
 shapes = lambda boxes, rods: (
@@ -96,15 +117,14 @@ shapes = lambda boxes, rods: (
 model = {
     "note": "Written by tools/make_view.py. The 3D models are Niryo's (ned_ros v5.9.0, GPL-3.0).",
     "links": links,
-    "fingers": [{"mesh": f"mors_{n}", "at": [.00755, side * GAP, TIP], "side": side} for n, side in ((1, 1), (2, -1))],
+    "tools": {key: mounted(tool) for key, tool in TOOLS.items()},
     "camera": {"link": 5, "place": place((.051, -.008, 0), CAM)},
-    "tcp": arm.GRIPPER_TCP[0],
     "flange": place(*arm.FLANGE),
     "ring": {"height": 0.0925, "radius": 0.0785},
     "belt": {"top": BELT_TOP, "clip_top": CLIP_TOP, "shapes": shapes(boxes, rods), "eye": shapes(eye_boxes, eye_rods)},
-    "meshes": {name: packed(name) for name in sorted(
-        {shape["mesh"] for link in links for shape in link["shapes"]} | {"mors_1", "mors_2"})},
 }
+used = [*links, *model["tools"].values(), *(piece for tool in model["tools"].values() for piece in tool["pieces"])]
+model["meshes"] = {name: packed(name) for name in sorted({shape["mesh"] for thing in used for shape in thing.get("shapes", thing.get("body"))})}
 
 if __name__ == "__main__":
     folder = HERE.parent / "plugins" / "robot_windows" / "ned2_panel" / "view3d"

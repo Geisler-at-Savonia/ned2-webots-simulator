@@ -1,4 +1,5 @@
-{"sheets": [],
+{"tool": "GRIPPER_1",
+"sheets": [],
 "belts": [
   {"n": 1, "x": 0.24, "y": 0.3, "turn": 180, "sensor": 0.12, "markers": true}
  ],

@@ -8,7 +8,7 @@ const { Vector3, Matrix4, Group, Mesh, Color } = THREE;
 const HOME = { around: -0.8, up: 0.42, far: 0.98, at: [0.13, 0.0, 0.15] };         // where the picture is taken from
 const VIEWS = { reset: HOME, above: { around: -Math.PI, up: 1.5, far: 1.1, at: [0.17, 0, 0.05] }, side: { around: -Math.PI / 2, up: 0.06, far: 1.0, at: [0.17, 0, 0.17] } };
 const PART = { red: '#cf2b2b', green: '#1f8f3d', blue: '#1f54cf' };
-const LOOK = { blue: ['#1a64cc', 0.42, 0.0], dark: ['#1a1b1e', 0.5, 0.0], metal: ['#b4b8bf', 0.32, 0.75], light: ['#e2e2dc', 0.5, 0.0], lamp: ['#3f8cff', 0.4, 0.0] };
+const LOOK = { blue: ['#1a64cc', 0.42, 0.0], dark: ['#1a1b1e', 0.5, 0.0], metal: ['#b4b8bf', 0.32, 0.75], light: ['#e2e2dc', 0.5, 0.0], lamp: ['#3f8cff', 0.4, 0.0], jaw: ['#2c2d31', 0.45, 0.0] };
 const AXIS = { x: '#e5484d', y: '#30a46c', z: '#3e7bfa' };
 const HANDLE = { ball: '#ffb224', ring: '#b07cff', bad: '#e5484d' };
 const WAYS = { x: 'x', y: 'y', z: 'z', ring: 'turn', ball: 'drag me' };
@@ -89,16 +89,37 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
     }
     parent = turn;
   });
-  const hand = parent, fingers = model.fingers.map(f => {
-    const m = solid(shapes[f.mesh], stuff('#2c2d31', 0.45));
-    m.position.set(...f.at); hand.add(m); grip.push(m);
-    return { m, side: f.side, y: f.at[1] };
-  });
+  const hand = parent, body = new Group(), last = grip.length;
+  hand.add(body);
+  let mounted = '', pieces_ = [], fingers = [0, 0];
+  function mount(key) {                                   // put this tool on the arm
+    if (key === mounted) return;
+    mounted = key; pieces_ = []; body.clear(); grip.length = last;
+    const add = (into, s) => { const m = solid(shapes[s.mesh], looks[s.look]); into.add(m); grip.push(m); return m; };
+    for (const s of model.tools[key].body) fixed(add(body, s), s.place);
+    for (const p of model.tools[key].pieces) {
+      const g = new Group(), half = new Group();
+      half.rotation.z = p.half ? Math.PI : 0;
+      g.add(half); body.add(g);
+      p.shapes.forEach(s => add(half, s));
+      pieces_.push({ g, p });
+    }
+    jaws();
+  }
+  function jaws() {                                       // where the jaws and the arms that carry them are now
+    const t = model.tools[mounted];
+    for (const { g, p } of pieces_) {
+      const k = Math.max(0, Math.min(1, (fingers[p.side > 0 ? 0 : 1] - t.from) / (t.to - t.from))) * (p.at.length - 1), n = Math.min(Math.floor(k), p.at.length - 2);
+      const [x, y, z, turn, long] = p.at[n].map((v, i) => v + (k - n) * (p.at[n + 1][i] - v));
+      g.position.set(x, y, z); g.rotation.x = turn; g.scale.z = long;
+    }
+  }
+  mount('GRIPPER_1');
   const glow = stuff('#c8ccd2', 0.4);
   const ring = solid(new THREE.CylinderGeometry(model.ring.radius, model.ring.radius, 0.004, 64, 1, true).rotateX(Math.PI / 2), glow, false);
   ring.position.z = model.ring.height;
   scene.add(ring);
-  const flange = new Matrix4().fromArray(model.flange), tcp = new Matrix4().makeTranslation(model.tcp, 0, 0);
+  const flange = new Matrix4().fromArray(model.flange), tcp = new Matrix4();
   const tool = new Matrix4(), tip = new Vector3();        // where the tool tip is now
 
   // ---------------------------------------------------------------- the things on the table
@@ -374,6 +395,7 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
         : s.collision ? 'The arm has hit something. Clear the collision first.' : '';
       if (reason && drag) { clearInterval(beat); drag = null; }
       tcp.copy(pose(s.tcp));
+      mount(s.mounted);
       const key = JSON.stringify([s.table.sheets.map(t => [t.x, t.y, t.turn, t.height]), s.table.belts.map(t => [t.x, t.y, t.turn, t.sensor, t.markers]),
         s.table.parts.map(t => [t.n, t.colour, t.shape])]);
       if (key !== built) {
@@ -411,7 +433,8 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
     },
     news(m) {                       // up to thirty times a second: what moves
       m.q.forEach((q, n) => { joints[n].rotation.z = q; });
-      fingers.forEach((f, n) => { f.m.position.y = f.y + f.side * m.fingers[n]; });
+      fingers = m.fingers;
+      jaws();
       for (const [n, p] of Object.entries(m.parts)) {
         const o = parts.get(+n);
         if (o) o.matrix.set(p[0], p[3], p[6], p[9], p[1], p[4], p[7], p[10], p[2], p[5], p[8], p[11], 0, 0, 0, 1);

@@ -24,9 +24,10 @@ import numpy as np
 import kinematics as arm
 from real_link import RealLink
 from scene import MOST, overlap
+from tool import GAP, TOOLS
 
 AXES = ("x", "y", "z", "roll", "pitch", "yaw")
-MOVES = ("jog_joint", "jog_pose", "home", "gripper", "go_to_pose", "go_to_saved", "point_down")    # dropped while the arm is still moving
+MOVES = ("jog_joint", "jog_pose", "home", "gripper", "go_to_pose", "go_to_saved", "point_down", "tool")    # dropped while the arm is still moving
 TABLE = ("place", "add", "remove", "layout", "layout_open", "clear_sheet", "between_jaws", "push_sheet", "part", "belt_part", "clips", "sensor", "copy_cell",
          "teach", "touch_start")
 
@@ -253,7 +254,7 @@ class Panel:
     def table(self):
         """Where the sheets and belts are, and which parts exist. Not where the parts are: every program moves those."""
         layout = self.robot.scene.layout()
-        return {**layout, "parts": [part["n"] for part in layout["parts"]]}
+        return {**layout, "parts": [part["n"] for part in layout["parts"]], "tool": self.robot.tool.key}
 
     def view(self):
         """What moves in the 3D view. Sent about 30 times a second while the view is open and something moves."""
@@ -308,7 +309,8 @@ class Panel:
             "poses": sorted(robot.poses),
             "speed": robot.speed,
             "collision": robot.collision,
-            "open": bool(robot.finger_positions().min() > 0.005),
+            "open": bool(robot.finger_positions().min() + GAP > 0.015) if robot.tool.kind == "jaws" else not robot.holding,
+            "mounted": robot.tool.key,
             "moving": self.working,
             "running": self.program_runs(),
             "on_real": self.on_real and self.program_runs(),
@@ -431,7 +433,15 @@ class Panel:
         self.robot.go(self.robot.home)
 
     def do_gripper(self, m):
-        self.robot.release() if m["open"] else self.robot.grasp()
+        self.robot.hold(not m["open"])
+
+    def do_tool(self, m):
+        """Put another tool on the arm."""
+        if m.get("tool") not in TOOLS:
+            raise self.RobotError("The simulator does not have this tool.")
+        if self.program_runs():
+            raise self.RobotError("A program is running. Stop it before you change the tool.")
+        self.robot.change_tool(m["tool"])
 
     def do_speed(self, m):
         self.robot.cmd_set_arm_max_velocity(float(m["percent"]))
@@ -498,14 +508,17 @@ class Panel:
 
     def write_layout(self, path):
         layout = self.robot.scene.layout()
-        rows = ",\n".join(f'"{kind}": [\n  ' + ",\n  ".join(map(json.dumps, rows)) + "\n ]" for kind, rows in layout.items())
+        rows = f'"tool": "{self.robot.tool.key}",\n' + ",\n".join(f'"{kind}": [\n  ' + ",\n  ".join(map(json.dumps, rows)) + "\n ]" for kind, rows in layout.items())
         self.layouts.mkdir(exist_ok=True)
         path.write_text("{" + rows + "}\n", encoding="utf-8")
 
     def do_layout_open(self, m):
         path = (self.examples / "layouts" if m.get("example") else self.layouts) / self.file_name(m, ".json")
         try:
-            self.do_layout({"layout": json.loads(path.read_text(encoding="utf-8"))})
+            layout = json.loads(path.read_text(encoding="utf-8"))
+            if layout.get("tool") in TOOLS:
+                self.do_tool(layout)
+            self.do_layout({"layout": layout})
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             raise self.RobotError(f"{path.name} can't be read as a layout.") from None
         self.send("layout_opened", name=path.stem, example=bool(m.get("example")))
@@ -547,7 +560,8 @@ class Panel:
         robot, (kind, n) = self.robot, self.robot.target(str(m["kind"]), int(m["n"]))
         robot.check_name(kind, n, self.name(m))
         self.touch = {"kind": kind, "n": n, "name": self.name(m), "points": []}
-        robot.grasp()                       # closed jaws end in one point, which is the tip that touches
+        if robot.tool.kind == "jaws":       # closed jaws end in one point, which is the tip that touches
+            robot.grasp()
         self.do_touch_near(m)
 
     def do_touch_near(self, m):

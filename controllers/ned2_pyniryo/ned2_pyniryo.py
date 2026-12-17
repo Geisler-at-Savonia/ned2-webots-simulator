@@ -8,7 +8,6 @@ as the real robot, so a student's program runs here and on the Ned2 with only th
 controllerArgs of the robot in Webots:  --port 40001   --everyone (accept other computers as well)
 """
 import sys
-import traceback
 from math import cos, pi, sin, tan
 
 try:
@@ -20,19 +19,19 @@ except ImportError:
              "Or choose another Python in Webots' preferences, under Python command.")
 
 import kinematics as arm
+from commands import HOME, Commands, RobotError, axis_turn
 from controller import Keyboard, Supervisor
 from conveyor import PINS, Conveyor
 from mirror import Mirror
 from network import Server
 from panel import Panel, address
-from scene import Scene
+from scene import LYING, Scene
+from tool import D, GAP, TOOLS, arm_place, body_text, jaw_box, jaw_place, jaw_text
 from niryo_vision.enums import ObjectColor, ObjectShape
 from niryo_vision.image_processing import MarkersNotFoundError, NoShapeFoundError, detect_object, post_process
 
-HOME = [0.0, 0.5, -1.25, 0.0, 0.0, 0.0]
-OPEN, CLOSED = 0.0100, -0.0100          # finger positions in metres
-FINGER_SPEED = 0.02                     # m/s
 GRIP_FORCE = 6.0                        # newton
+HAND = np.linalg.inv(arm.matrix(*arm.FLANGE[0], *arm.FLANGE[1]))        # from the flange back to the last joint's frame
 HELP = """Click into the 3D view, then use these keys:
   1 to 9   put this part on the first sheet, at a random place
   0        take all parts off the sheets
@@ -42,15 +41,9 @@ HELP = """Click into the 3D view, then use these keys:
   B        put the next part on the start of the conveyor belt, when there is one"""
 
 
-class RobotError(Exception):
-    """Sent to the student's program as NiryoRobotException."""
-
-
-class Ned2(Supervisor):
-    Error = RobotError
-
+class Ned2(Commands, Supervisor):
     def __init__(self):
-        super().__init__()
+        Supervisor.__init__(self)
         self.dt = int(self.getBasicTimeStep())
         self.panel = None
         self.motors = [self.getDevice(f"joint_{n}") for n in range(1, 7)]
@@ -67,21 +60,9 @@ class Ned2(Supervisor):
         self.keys.enable(self.dt * 4)
         self.random = np.random.default_rng()
         self.last_part = 1
-        self.sheets_pushed = {}                     # sheet number: its place before somebody pushed it
-        self.taught = {}                            # workspace name: where it was taught, ("sheet", 1) or ("belt", 1)
-
-        self.speed = 100
-        self.tcp = arm.matrix(*arm.GRIPPER_TCP)
-        self.tcp_values = list(arm.GRIPPER_TCP)
-        self.tcp_on = True
-        self.home = list(HOME)
-        self.collision = False
-        self.learning_mode = False
-        self.picture_settings = [1.0, 1.0, 1.0]     # brightness, contrast, saturation
-        self.inputs = {f"DI{n}": False for n in range(1, 6)}
-        self.outputs = {f"DO{n}": False for n in range(1, 5)}
-        self.analog = {"AI1": 0.0, "AI2": 0.0, "AO1": 0.0, "AO2": 0.0}
-        self.poses, self.trajectories, self.workspaces, self.frames = {}, {}, {}, {}
+        self.lens = self.camera.getWidth(), self.camera.getHeight(), self.camera.getFov()
+        self.held, self.hand_before = None, None    # the part on the cup or the magnet: (number, its place seen from the hand)
+        self.switch_on()
 
         self.belts = {}
         self.mirror = Mirror()
@@ -90,14 +71,15 @@ class Ned2(Supervisor):
         self.scene = Scene(self)
         self.teach_all()
         self.follow([self.goal, HOME])
-        self.move_fingers(OPEN)
+        self.move_fingers(self.tool.widest())
         self.table_changed()
-        self.commands = {name[4:].upper(): getattr(self, name) for name in dir(self) if name.startswith("cmd_")}
 
     # ------------------------------------------------------------------ time and movement
     def tick(self):
         if self.step(self.dt) == -1:
             sys.exit(0)
+        if self.held:
+            self.carry()
         if self.belts:
             spots, tool = self.part_spots(), self.tool_place()
             for belt in self.belts.values():
@@ -143,12 +125,13 @@ class Ned2(Supervisor):
                 raise RobotError("Command has been aborted due to a collision or a motor not able to follow the "
                                  "given trajectory")
             if t >= duration and (behind < 0.001 or t > duration + 0.5):
+                self.spent["moves"] += self.getTime() - start
                 return
 
-    def check_free(self):
-        """May the arm be moved from the panel now?"""
+    def check_free(self, how="Clear the collision first."):
+        """May the arm be moved now?"""
         if self.collision:
-            raise RobotError("The arm has hit something. Clear the collision first.")
+            raise RobotError(f"The arm has hit something. {how}")
         if self.mirror.on:
             raise RobotError(f"The simulator is following the real robot at {self.mirror.ip}, so it takes no moves. "
                              "Stop following in the control panel first.")
@@ -271,65 +254,42 @@ class Ned2(Supervisor):
             blocked(waiting > 0.05)
             stuck = self.one_step(joints, stuck)
 
-    def check_joints(self, joints):
-        if len(joints) != 6:
-            raise RobotError("Six joint angles are needed")
-        for n, (value, (low, high)) in enumerate(zip(joints, arm.LIMITS), 1):
-            if not low <= value <= high:
-                raise RobotError(f"joint_{n} not in range ({low:.2f}, {high:.2f}), {value:.3f} provided")
+    # ------------------------------------------------------------------ tool
+    def change_tool(self, key):
+        """Put another tool on the arm. The robot believes at once that its tip is where this tool has it."""
+        tool = TOOLS[key]
+        if tool is self.tool:
+            return
+        self.go(self.home)                          # away from the table: the new tool may be longer
+        self.held, self.holding, self.magnet_pin = None, False, None
+        me = self.getSelf()
+        for name, texts in (("tool", body_text(tool)), ("jaw1", jaw_text(tool, 1)), ("jaw2", jaw_text(tool, 2))):
+            field = me.getField(name)
+            while field.getCount():
+                field.removeMF(-1)
+            for text in texts:
+                field.importMFNodeFromString(-1, text)
+        self.tool = tool
+        for name, value in (("jawSize", tool.jaw_size), ("bodyAt", tool.body_at), ("bodySize", tool.body_size)):
+            me.getField(name).setSFVec3f([float(v) for v in value])
+        self.draw_tool(self.finger_positions().mean())
+        self.cmd_reset_tcp()
+        self.move_fingers(tool.widest() if tool.kind == "jaws" else 0.0)
 
-    def check_pose(self, target):
-        for axis, value in zip("xyz", target[:3, 3]):
-            low, high = arm.BOX[axis]
-            if not low <= value <= high:
-                hint = " Positions are in metres, not millimetres." if abs(value) > 5 else ""
-                raise RobotError(f"{axis} not in range ( {low} , {high} ), {value:.3f} provided.{hint}")
+    def draw_tool(self, position):
+        """The jaws of the large grippers move on an arc, and arms carry them. The motors only slide: the rest is done here."""
+        tool, me = self.tool, self.getSelf()
+        for n, side in ((1, 1), (2, -1)):
+            me.getField(f"jaw{n}At").setSFVec3f([float(v) for v in jaw_box(tool, side, position)])
+            if tool.swing:
+                me.getField(f"jaw{n}").getMFNode(0).getField("translation").setSFVec3f([float(v) for v in jaw_place(tool, side, position)[0]])
+        for k in range(2 * len(tool.arms)):
+            at, turn, stretch = arm_place(tool, tool.arms[k // 2], 1 - k % 2 * 2, position)
+            node = me.getField("tool").getMFNode(1 + k)
+            node.getField("translation").setSFVec3f([float(v) for v in at])
+            node.getField("rotation").setSFRotation([1, 0, 0, float(turn)])
+            node.getField("scale").setSFVec3f([1, 1, float(stretch)])
 
-    def solve(self, target, start):
-        self.check_pose(target)
-        joints = arm.inverse(target, start, self.tcp)
-        if joints is None:
-            x, y, z, roll, pitch, yaw = arm.pose(target)
-            raise RobotError(f"The arm cannot reach x {x:.3f}, y {y:.3f}, z {z:.3f} with roll {roll:.2f}, pitch "
-                             f"{pitch:.2f}, yaw {yaw:.2f}. It is too far away, too close, or the direction of the "
-                             "gripper is not possible there.")
-        return joints
-
-    def go(self, where, linear=False):
-        """`where` is a 4x4 pose or a list of six joint angles."""
-        if self.collision:
-            raise RobotError("The arm has hit something. Call robot.clear_collision_detected() first.")
-        if self.mirror.on:
-            raise RobotError(f"The simulator is following the real robot at {self.mirror.ip}, so it takes no moves. "
-                             "Stop following in the control panel first.")
-        if not isinstance(where, np.ndarray) or where.shape != (4, 4):
-            self.check_joints(where)
-            self.follow([self.goal, where])
-        elif not linear:
-            self.follow([self.goal, self.solve(where, self.goal)])
-        else:
-            self.follow(self.straight_line(where))
-
-    def straight_line(self, target):
-        self.check_pose(target)
-        start = arm.forward(self.goal, self.tcp)
-        turn = arm._turn(target[:3, :3] @ start[:3, :3].T)
-        angle = np.linalg.norm(turn)
-        pieces = int(max(np.linalg.norm(target[:3, 3] - start[:3, 3]) / 0.004, angle / 0.04, 1)) + 1
-        points = [self.goal]
-        for n in range(1, pieces + 1):
-            part = n / pieces
-            m = np.eye(4)
-            m[:3, :3] = axis_turn(turn, angle * part) @ start[:3, :3]
-            m[:3, 3] = start[:3, 3] + part * (target[:3, 3] - start[:3, 3])
-            joints = arm.inverse(m, points[-1], self.tcp, only_near=True)
-            if joints is None or np.abs(joints - points[-1]).max() > 0.5:
-                raise RobotError(f"No straight line to this position: the arm gets stuck after {100 * part:.0f} % of "
-                                 "the way (end of its reach, a joint limit, or a singularity). Try linear=False.")
-            points.append(joints)
-        return points
-
-    # ------------------------------------------------------------------ gripper
     def finger_positions(self):
         return np.array([sensor.getValue() for sensor in self.finger_sensors])
 
@@ -337,156 +297,94 @@ class Ned2(Supervisor):
         """Both jaws move together until they arrive or press on something."""
         for finger in self.fingers:
             finger.setAvailableForce(GRIP_FORCE)
-            finger.setVelocity(FINGER_SPEED)
+            finger.setVelocity(self.tool.speed)
             finger.setPosition(position)
-        end, still = self.getTime() + 3.0, 0
-        last = self.finger_positions()
-        while self.getTime() < end and still < 12:
+        begin, still = self.getTime(), 0
+        first = last = self.finger_positions()
+        while self.getTime() < begin + 3.0 and still < 12:
             self.tick()
             now = self.finger_positions()
             still = still + 1 if np.abs(now - last).max() < 2e-6 else 0
             last = now
-        if np.abs(last - position).max() > 0.0005 and position < 0:
+            if self.tool.swing and not still:
+                self.draw_tool(now.mean())
+        if np.abs(last - position).max() > 0.0005 and position < first.mean():
             # The real jaws share one motor, so they can't be pushed aside: one holds its place, the other presses.
             self.fingers[0].setAvailableForce(20)
             self.fingers[0].setPosition(float(last[0]))
         self.wait(0.15)
+        self.spent["tool"] += self.getTime() - begin
 
-    def grasp(self):
-        self.move_fingers(CLOSED)
+    def hold(self, on):
+        """Close the jaws, pull air or switch the magnet on. Or the opposite."""
+        self.holding = on
+        if self.tool.kind == "jaws":
+            self.move_fingers(self.tool.closed if on else self.tool.widest())
+            return
+        begin = self.getTime()
+        if not on:
+            self.held = None
+        self.wait(0.3)
+        if on and not self.held:
+            self.held, self.hand_before, why = self.part_under_tool()
+            if why:
+                self.say(why)
+        self.wait(0.3)
+        self.spent["tool"] += self.getTime() - begin
 
-    def release(self):
-        self.move_fingers(OPEN)
-
-    def pick(self, where):
-        above = self.above(where)
-        self.release()
-        self.go(above)
-        self.go(where)
-        self.grasp()
-        self.go(above)
-
-    def place(self, where):
-        above = self.above(where)
-        self.go(above)
-        self.go(where)
-        self.release()
-        self.go(above)
-
-    def above(self, where):
-        m = where.copy() if isinstance(where, np.ndarray) else arm.forward(where, self.tcp)
-        m[2, 3] += 0.05
-        return m
-
-    # ------------------------------------------------------------------ poses, frames and the sheet
-    def frame(self, name):
-        if name in ("", "world", "base_link", None):
-            return np.eye(4)
-        if name == "TCP":
-            return arm.forward(self.goal, self.tcp)
-        if name not in self.frames:
-            raise RobotError(f"There is no frame called {name!r}. Known: {sorted(self.frames)}")
-        return self.frames[name]["matrix"]
-
-    def read_pose(self, d):
-        if isinstance(d, (list, tuple)):
-            return arm.matrix(*map(float, d[:6]))
-        info = d.get("metadata", {})
-        m = arm.matrix(*(float(d[key]) for key in ("x", "y", "z", "roll", "pitch", "yaw")))
-        if info.get("length_unit") == "MILLIMETERS":
-            m[:3, 3] /= 1000
-        return self.frame(info.get("frame", "")) @ m
-
-    def read_place(self, d):
-        """A joint position or a pose, as PyNiryo sends it."""
-        if isinstance(d, dict) and (d.get("obj_type") == "JOINTS" or "joint_0" in d or "joint_1" in d):
-            return [float(d[key]) for key in sorted(key for key in d if key.startswith("joint_"))]
-        return self.read_pose(d)
-
-    @staticmethod
-    def frame_from_points(origin, on_x, on_y):
-        origin, x, y = np.array(origin, float), np.subtract(on_x, origin), np.subtract(on_y, origin)
-        z = np.cross(x, y)
-        if np.linalg.norm(z) < 1e-9:
-            raise RobotError("Frame can't be created because 3 points are aligned")
-        y = np.cross(z, x)
+    def hand(self):
+        """The frame the tool is drawn in, in the world."""
         m = np.eye(4)
-        m[:3, :3] = np.stack([v / np.linalg.norm(v) for v in (x, y, z)]).T
-        m[:3, 3] = origin
-        return m
+        m[:3, :3], m[:3, 3] = self.scene.base, self.scene.spot
+        return m @ arm.forward(self.joints(), HAND)
 
-    def save_workspace(self, name, points):
-        points = [list(map(float, point[:3])) for point in points]
-        self.workspaces[name] = points
-        self.frames[name] = {"matrix": self.frame_from_points(points[0], points[3], points[1]), "text": "",
-                             "workspace": True}
+    def part_under_tool(self):
+        """The part that the cup or the magnet takes hold of, the hand's place, and what to tell when there is none."""
+        tool, hand, name = self.tool, self.hand(), self.tool.name.lower()
+        back, near = np.linalg.inv(hand), None
+        for n, node in self.scene.nodes["part"].items():
+            seen = back @ np.array(node.getPose()).reshape(4, 4)
+            up = seen[:3, 2] * (-1 if seen[2, 2] > 0 else 1)                  # out of the part's face that looks at the tool
+            face = seen[:3, 3] + up * LYING
+            beside, gap = float(np.hypot(*face[:2])), float(face[2] - D - tool.tcp)     # gap below 0: the tool is pressed into the part
+            if beside < 0.03 and abs(gap) < 0.03 and (near is None or beside < near[0]):
+                near = beside, gap, up[2] < -0.96, n, seen
+        if near is None:
+            return None, hand, f"The {name} has no part under it."
+        beside, gap, flat, n, seen = near
+        beyond, before = tool.squash
+        if gap < -beyond:
+            return None, hand, (f"The {name} is {-1000 * gap:.0f} mm too low for this part, it would be pressed into it. Go to the part's upper side: "
+                                "parts are 12 mm high.")
+        if gap > before:
+            return None, hand, f"The {name} is {1000 * gap:.0f} mm above the part, it has to touch it."
+        if beside > tool.beside or not flat:
+            return None, hand, f"The {name} does not sit on the part's flat side: it is {1000 * beside:.0f} mm from its middle."
+        return (n, seen), hand, None
 
-    def first_sheet(self):
-        if not self.scene.nodes["sheet"]:
-            raise RobotError("There is no sheet on the table.")
-        return min(self.scene.nodes["sheet"])
-
-    def teach(self, kind, n, name=None, points=None):
-        """Save the four markers of a sheet or of a conveyor as its workspace. Without `points` the simulator takes their
-        true places, as if somebody had touched them perfectly. A new name replaces the old one."""
-        scene = self.scene
-        if name and name != scene.name(kind, n):
-            self.check_name(kind, n, name)
-            scene.names.pop((kind, n), None)
-            if name != scene.name(kind, n):
-                scene.names[kind, n] = name
-        name = scene.name(kind, n)
-        for old in [old for old, target in self.taught.items() if target == (kind, n) and old != name]:
-            self.forget_workspace(old)
-        self.save_workspace(name, points or scene.markers(kind, n))
-        self.taught[name] = (kind, n)
-        if kind == "sheet":
-            self.sheets_pushed.pop(n, None)
-
-    def check_name(self, kind, n, name):
-        """Raise an error when this sheet or conveyor can't have this name for its workspace."""
-        scene = self.scene
-        if name in [scene.name(*other) for other in scene.targets() if other != (kind, n)]:
-            raise RobotError(f"Another object on the table has the workspace {name} already. Choose another name.")
-        if name in (f"{letter}{k}" for letter in "WC" for k in range(1, 5)) and name != f"{'W' if kind == 'sheet' else 'C'}{n}":
-            raise RobotError(f"{name} is the usual name of another object. Choose another name.")
-
-    def teach_all(self):
-        for target in self.scene.targets():
-            self.teach(*target)
-
-    def forget_workspace(self, name):
-        for known in (self.workspaces, self.frames, self.taught):
-            known.pop(name, None)
-
-    def workspace_error(self, name):
-        """How far the workspace is from the nearest four markers on the table, in mm (the worst marker), or None."""
-        points = np.array(self.workspaces[name])
-        far = [np.linalg.norm(points - np.array(self.scene.markers(*target)), axis=1).max() for target in self.scene.targets()]
-        return round(float(min(far)) * 1000, 1) if far and min(far) < 0.10 else None
-
-    def workspace(self, name):
-        if name not in self.workspaces:
-            raise RobotError(f"There is no workspace called {name!r}. Known: {sorted(self.workspaces)}")
-        return [np.array(point) for point in self.workspaces[name]]
-
-    def spot_on_sheet(self, name, height, x, y, turn):
-        p = self.workspace(name)
-        place = self.frames[name]["matrix"] @ arm.matrix(np.linalg.norm(p[3] - p[0]) * y,
-                                                         np.linalg.norm(p[1] - p[0]) * x, 0, 0, 0, -turn)
-        roll, pitch, yaw = arm.pose(place)[3:]
-        middle = np.mean(p, axis=0)
-        centre = 0.0
-        if abs(middle[1]) > abs(middle[0]) and abs(middle[1]) > 0.05:
-            centre = pi / 2 if middle[1] > 0 else -pi / 2
-        yaw += pi if yaw < centre - pi / 2 else -pi if yaw > centre + pi / 2 else 0
-        at = place[:3, 3]
-        # The gripper points straight down: 1.5708, as in the robot's own software
-        return [*map(float, at + place[:3, 2] * height), roll, pitch + 1.5708, yaw]
+    def carry(self):
+        """The part on the cup or the magnet goes where the hand goes. When something holds it back, it is lost."""
+        n, seen = self.held
+        node, hand, dt = self.scene.nodes["part"].get(n), self.hand(), self.dt / 1000
+        if node is None:
+            self.held = None
+            return
+        now, wanted, before = np.array(node.getPose()).reshape(4, 4), hand @ seen, self.hand_before @ seen
+        off, turned = wanted[:3, 3] - now[:3, 3], arm._turn(wanted[:3, :3] @ now[:3, :3].T)
+        along = hand[:3, 2] @ off                                       # the soft cup may be pressed down a little further
+        if np.linalg.norm(off - along * hand[:3, 2]) > 0.004 or along < -0.004 or along > 0.004 + self.tool.squash[0] or np.linalg.norm(turned) > 0.35:
+            self.held = None
+            self.say(f"The {self.tool.name.lower()} has lost the part: something was in its way.")
+            return
+        self.hand_before = hand
+        push = (wanted[:3, 3] - before[:3, 3]) / dt + 0.4 * off / dt + np.array([0, 0, 9.81 * dt])
+        spin = arm._turn(wanted[:3, :3] @ before[:3, :3].T) / dt + 0.4 * turned / dt
+        node.setVelocity([float(v) for v in (*push, *spin)])
 
     # ------------------------------------------------------------------ camera
     def picture(self):
         self.wait(2.1 * self.camera_period / 1000)          # a fresh picture, not one from before the stop
+        self.spent["camera"] += 2.1 * self.camera_period / 1000
         return self.picture_now()
 
     def picture_now(self):
@@ -528,41 +426,6 @@ class Ned2(Supervisor):
         hand = lambda q: arm.forward([*q[:5], 0.0], np.eye(4))      # the camera sits on the wrist, in front of joint 6
         return hand(joints) @ np.linalg.inv(hand(self.joints())) @ now
 
-    def markers_in_view(self, place=None, edge=0):
-        """("sheet", 1) or ("belt", 1): how many of its markers are in the camera's picture, at least `edge` pixels from its border."""
-        back = np.linalg.inv(self.camera_place() if place is None else place)
-        half_width, half_height = self.camera.getWidth() / 2, self.camera.getHeight() / 2
-        scale, seen = half_width / tan(self.camera.getFov() / 2), {}
-        for target in self.scene.targets():
-            points = [(back @ [*marker, 1.0])[:3] for marker in self.scene.markers(*target)]
-            seen[target] = sum(bool(x > 0.01 and abs(y / x) * scale < half_width - edge and abs(z / x) * scale < half_height - edge)
-                               for x, y, z in points)
-        return seen
-
-    def view_of(self, target):
-        """Joint angles from which the camera sees all four of these markers and none of the others, or None."""
-        x, y, z = np.mean(self.scene.markers(*target), axis=0)
-        far, way = np.hypot(x, y), np.arctan2(y, x)
-        tries = sorted(((back, side, z + height) for back in (0.04, 0.08, 0.12, 0.16, 0.20) for side in (0.0, 0.05, -0.05, 0.10, -0.10)
-                        for height in (0.35, 0.30, 0.25, 0.22)),
-                       key=lambda t: abs(t[0] - 0.12) + abs(t[1]) + abs(t[2] - z - 0.35))
-        for back, side, height in tries:
-            at = np.array([[cos(way), -sin(way)], [sin(way), cos(way)]]) @ [far - back, side]
-            q = arm.inverse(arm.matrix(*at, height, 0.0, 1.5708, way), self.goal, self.tcp)
-            if q is None:
-                continue
-            place = self.camera_place(q)
-            if self.markers_in_view(place, 25)[target] == 4 and not any(
-                    count for other, count in self.markers_in_view(place, -15).items() if other != target):
-                return q
-        return None
-
-    def target(self, kind, n):
-        """Check that there is such an object with markers on the table."""
-        if (kind, self.scene.number(kind, n)) not in self.scene.targets():
-            raise RobotError(f"Conveyor {n} has no markers. Clip them on first.")
-        return kind, n
-
     def look_at(self, kind, n):
         """Move the arm to where the camera sees these four markers and no others. Returns the pose."""
         joints = self.view_of(self.target(kind, n))
@@ -577,10 +440,6 @@ class Ned2(Supervisor):
         except NoShapeFoundError:
             pass
         return arm.pose(arm.forward(joints, self.tcp))
-
-    def part_on_sheet(self, name, height, shape, color):
-        found = self.look_for(name, shape, color)
-        return found, found and self.spot_on_sheet(name, height, found.x, found.y, found.yaw)
 
     # ------------------------------------------------------------------ the table, changed by the "hand" of the user
     def table_changed(self):
@@ -630,8 +489,13 @@ class Ned2(Supervisor):
         self.put_part(n, at[0], at[1], self.random.uniform(-pi, pi))
 
     def part_between_jaws(self, n):
+        """Put this part where the tool can take it."""
         at = arm.pose(arm.forward(self.joints(), self.tcp))
-        if at[2] > self.scene.surface(*at[:2]) + 0.02 or self.finger_positions().min() < 0.005:
+        above = at[2] - self.scene.surface(*at[:2])
+        if self.tool.kind != "jaws":
+            if not 2 * LYING - self.tool.squash[0] < above < 0.05:
+                raise RobotError(f"Move the {self.tool.name.lower()} down first, to about 2 cm above the table, sheet or belt.")
+        elif above > 0.02 or self.finger_positions().min() + GAP < 0.0153:
             raise RobotError("Open the gripper and move it down first, to less than 2 cm above the table, sheet or belt.")
         self.put_part(n, at[0], at[1], at[5])
 
@@ -676,316 +540,8 @@ class Ned2(Supervisor):
         else:
             self.part_at_random(self.scene.number("part", int(name)))
 
-    # ------------------------------------------------------------------ the robot's commands
-    def cmd_handshake(self, version):
-        return [{}]
-
-    def cmd_calibrate(self, mode):
-        pass
-
-    def cmd_get_learning_mode(self):
-        return [self.learning_mode]
-
-    def cmd_set_learning_mode(self, on):
-        self.learning_mode = on == "TRUE"
-
-    def cmd_set_arm_max_velocity(self, percent):
-        if not 0 < percent <= 100:
-            raise RobotError("The speed must be between 1 and 100 percent")
-        self.speed = percent
-
-    def cmd_set_jog_control(self, on):
-        pass
-
-    def cmd_get_collision_detected(self):
-        return [self.collision]
-
-    def cmd_clear_collision_detected(self):
-        self.collision = False
-
-    # moving
-    def cmd_get_joints(self):
-        return [float(v) for v in self.joints()]
-
-    def cmd_get_pose(self):
-        return arm.pose(arm.forward(self.joints(), self.tcp))
-
-    def cmd_get_pose_quat(self):
-        m = arm.forward(self.joints(), self.tcp)
-        turn = arm._turn(m[:3, :3])
-        angle = np.linalg.norm(turn)
-        axis = turn / angle if angle > 1e-9 else np.zeros(3)
-        return [float(v) for v in (*m[:3, 3], *(axis * sin(angle / 2)), cos(angle / 2))]
-
-    def cmd_move(self, place, linear="FALSE"):
-        place = self.read_place(place)
-        if linear == "TRUE" and not isinstance(place, np.ndarray):
-            raise RobotError("The robot can only do a linear move with a pose, not with joints")
-        self.go(place, linear == "TRUE")
-
-    def cmd_move_joints(self, *joints):
-        self.go([float(v) for v in joints])
-
-    def cmd_move_pose(self, *values):
-        self.go(self.frame(values[6] if len(values) > 6 else "") @ self.read_pose(values[:6]))
-
-    def cmd_move_linear_pose(self, *values):
-        self.go(self.frame(values[6] if len(values) > 6 else "") @ self.read_pose(values[:6]), True)
-
-    def cmd_shift_pose(self, axis, value, linear="FALSE"):
-        now = arm.pose(arm.forward(self.goal, self.tcp))
-        now[["X", "Y", "Z", "ROLL", "PITCH", "YAW"].index(axis)] += float(value)
-        self.go(arm.matrix(*now), linear == "TRUE")
-
-    def cmd_shift_linear_pose(self, axis, value):
-        self.cmd_shift_pose(axis, value, "TRUE")
-
-    def cmd_move_relative(self, offset, frame="world", linear=False):
-        base = self.frame(frame)
-        now = arm.pose(np.linalg.inv(base) @ arm.forward(self.goal, self.tcp))
-        self.go(base @ arm.matrix(*np.add(now, offset)), linear)
-
-    def cmd_move_linear_relative(self, offset, frame="world"):
-        self.cmd_move_relative(offset, frame, True)
-
-    def cmd_jog(self, shift, frame="world"):
-        if isinstance(shift, dict) and shift.get("obj_type") == "JOINTS":
-            self.cmd_jog_joints(*(shift[key] for key in sorted(key for key in shift if key.startswith("joint_"))))
-        else:
-            self.cmd_move_relative([float(shift[key]) for key in ("x", "y", "z", "roll", "pitch", "yaw")], frame)
-
-    def cmd_jog_joints(self, *shift):
-        self.go([float(v) for v in self.goal + np.array(shift, float)])
-
-    def cmd_jog_pose(self, *shift):
-        self.cmd_move_relative([float(v) for v in shift])
-
-    def cmd_move_to_home_pose(self):
-        self.go(self.home)
-
-    def cmd_get_home_pose(self):
-        return list(self.home)
-
-    def cmd_set_home_pose(self, place):
-        self.home = self.read_place(place)
-
-    def cmd_reset_home_pose(self):
-        self.home = list(HOME)
-
-    def cmd_forward_kinematics(self, joints):
-        x, y, z, roll, pitch, yaw = arm.pose(arm.forward(self.read_place(joints), self.tcp))
-        return [pose_dict([x, y, z, roll, pitch, yaw])]
-
-    def cmd_inverse_kinematics(self, target):
-        joints = self.solve(self.read_pose(target), self.goal)
-        return [{**{f"joint_{n}": float(v) for n, v in enumerate(joints)}, "metadata": {"version": 1}}]
-
-    # saved poses and trajectories (kept until the world is closed or reloaded)
-    def cmd_get_pose_saved(self, name):
-        return [pose_dict(self.saved(self.poses, name, "pose"))]
-
-    def cmd_save_pose(self, name, *values):
-        self.poses[name] = arm.pose(self.read_pose(values[0] if len(values) == 1 else values))
-
-    def cmd_delete_pose(self, name):
-        self.saved(self.poses, name, "pose")
-        del self.poses[name]
-
-    def cmd_get_saved_pose_list(self):
-        return [sorted(self.poses)]
-
-    @staticmethod
-    def saved(where, name, kind):
-        if name not in where:
-            raise RobotError(f"There is no {kind} called {name!r}. Known: {sorted(where)}")
-        return where[name]
-
-    def cmd_execute_trajectory(self, places, smoothing=0.0):
-        for place in [self.read_place(place) for place in places]:
-            self.go(place)
-
-    def cmd_execute_trajectory_from_poses(self, poses, smoothing=0.0):
-        self.cmd_execute_trajectory(poses)
-
-    def cmd_execute_trajectory_from_poses_and_joints(self, places, kinds, smoothing=0.0):
-        for place, kind in zip(places, kinds):
-            self.go([float(v) for v in place] if kind == "joints" else self.read_pose(place))
-
-    def cmd_save_trajectory(self, points, name, text=""):
-        self.trajectories[name] = [p if isinstance(p, list) else self.read_place(p) for p in points]
-
-    def cmd_get_trajectory_saved(self, name):
-        return [[{**{f"joint_{n}": v for n, v in enumerate(p)}, "metadata": {"version": 1}}
-                 for p in self.saved(self.trajectories, name, "trajectory")]]
-
-    def cmd_get_saved_trajectory_list(self):
-        return [sorted(self.trajectories)]
-
-    def cmd_execute_registered_trajectory(self, name):
-        points = self.saved(self.trajectories, name, "trajectory")
-        self.go(points[0])
-        self.follow(points)
-
-    def cmd_delete_trajectory(self, name):
-        self.saved(self.trajectories, name, "trajectory")
-        del self.trajectories[name]
-
-    def cmd_clean_trajectory_memory(self):
-        self.trajectories.clear()
-
-    # frames
-    def cmd_get_saved_dynamic_frame_list(self):
-        return [sorted(self.frames), [self.frames[name]["text"] for name in sorted(self.frames)]]
-
-    def cmd_get_saved_dynamic_frame(self, name):
-        frame = self.saved(self.frames, name, "frame")
-        return [name, frame["text"], frame["matrix"].tolist()]
-
-    def cmd_save_dynamic_frame_from_poses(self, name, text, origin, on_x, on_y, of_workspace="FALSE"):
-        points = [self.read_pose(p)[:3, 3] for p in (origin, on_x, on_y)]
-        self.frames[name] = {"matrix": self.frame_from_points(*points), "text": text, "workspace": False}
-
-    def cmd_save_dynamic_frame_from_points(self, name, text, origin, on_x, on_y, of_workspace="FALSE"):
-        self.frames[name] = {"matrix": self.frame_from_points(origin, on_x, on_y), "text": text, "workspace": False}
-
-    def cmd_edit_dynamic_frame(self, name, new_name, text):
-        self.saved(self.frames, name, "frame")
-        self.frames[new_name] = {**self.frames.pop(name), "text": text}
-
-    def cmd_delete_dynamic_frame(self, name, of_workspace="FALSE"):
-        if self.saved(self.frames, name, "frame")["workspace"]:
-            raise RobotError("Can't remove a dynamic frame which belong to a workspace")
-        del self.frames[name]
-
-    # gripper
-    def cmd_update_tool(self):
-        pass
-
-    def cmd_get_current_tool_id(self):
-        return ["GRIPPER_1"]
-
-    def cmd_grasp_with_tool(self):
-        self.grasp()
-
-    def cmd_release_with_tool(self):
-        self.release()
-
-    def cmd_open_gripper(self, *speed_and_force):
-        self.release()
-
-    def cmd_close_gripper(self, *speed_and_force):
-        self.grasp()
-
-    def cmd_control_gripper(self, position, *speed_and_force):
-        if not 800 <= position <= 2000:
-            raise RobotError("The position of this gripper goes from 800 (closed) to 2000 (open)")
-        self.move_fingers(CLOSED + (position - 800) / 1200 * (OPEN - CLOSED))
-
-    def cmd_get_current_tool_position(self):
-        return [int(800 + 1200 * (self.finger_positions().mean() - CLOSED) / (OPEN - CLOSED))]
-
-    def cmd_tool_reboot(self):
-        pass
-
-    def set_tool_point(self):
-        self.tcp = arm.matrix(*self.tcp_values) if self.tcp_on else np.eye(4)
-
-    def cmd_enable_tcp(self, on):
-        self.tcp_on = on == "TRUE"
-        self.set_tool_point()
-
-    def cmd_set_tcp(self, *values):
-        self.tcp_values, self.tcp_on = [float(v) for v in values], True
-        self.set_tool_point()
-
-    def cmd_reset_tcp(self):
-        self.cmd_set_tcp(*arm.GRIPPER_TCP)
-
-    def cmd_get_tcp(self):
-        return list(self.tcp_values)
-
-    def cmd_pick(self, place):
-        self.pick(self.read_place(place))
-
-    def cmd_place(self, place):
-        self.place(self.read_place(place))
-
-    def cmd_pick_from_pose(self, *values):
-        self.pick(self.read_pose(values))
-
-    def cmd_place_from_pose(self, *values):
-        self.place(self.read_pose(values))
-
-    def cmd_pick_and_place(self, pick, place, smoothing=0.0):
-        pick, place = self.read_place(pick), self.read_place(place)
-        self.pick(pick)
-        self.place(place)
-
-    # inputs and outputs: remembered, nothing is connected to them
-    def pin(self, pins, name):
-        if name not in pins:
-            raise RobotError(f"There is no pin {name!r} here. Known: {sorted(pins)}")
-        return name
-
-    def cmd_set_pin_mode(self, pin, mode):
-        pass
-
-    def cmd_digital_write(self, pin, state):
-        self.outputs[self.pin(self.outputs, pin)] = state == "HIGH"
-
-    def cmd_digital_read(self, pin):
-        pins = {**self.inputs, **self.outputs}
-        return ["HIGH" if pins[self.pin(pins, pin)] else "LOW"]
-
-    def cmd_get_digital_io_state(self):
-        return sorted([[name, 1, int(value)] for name, value in self.inputs.items()] +
-                      [[name, 0, int(value)] for name, value in self.outputs.items()])
-
-    def cmd_analog_write(self, pin, volts):
-        self.analog[self.pin(self.analog, pin)] = float(volts)
-
-    def cmd_analog_read(self, pin):
-        return [self.analog[self.pin(self.analog, pin)]]
-
-    def cmd_get_analog_io_state(self):
-        return [[name, 1 if name.startswith("AI") else 0, value] for name, value in sorted(self.analog.items())]
-
     def cmd_custom_button_state(self):
         return [False]
-
-    def cmd_get_hardware_status(self):
-        names = [f"Stepper Axis {n}" for n in (1, 2, 3)] + [f"Servo Axis {n}" for n in (4, 5, 6)]
-        return [40.0, "ned2", True, "''", False, False, names, ["simulated"] * 6, [35] * 6, [12.0] * 6, [0] * 6]
-
-    def belt(self, conveyor_id):
-        """A belt the program has activated, by its ID."""
-        n = {"ID_1": 1, "-1": 1, "ID_2": 2, "-2": 2}.get(str(conveyor_id))
-        if not self.belts:
-            raise RobotError("There is no conveyor belt on the table. Add one in the control panel, under Table.")
-        if n not in self.belts or not self.belts[n].connected:
-            raise RobotError("The conveyor is not activated. Call robot.set_conveyor() first and use the ID it returns.")
-        return self.belts[n]
-
-    def cmd_get_connected_conveyors_id(self):
-        return [[f"ID_{n}" for n, belt in sorted(self.belts.items()) if belt.connected]]
-
-    def cmd_set_conveyor(self):
-        new = [n for n, belt in sorted(self.belts.items()) if not belt.connected]
-        if not new:
-            return ["NONE"]                 # PyNiryo then asks for the conveyors that are already known
-        self.belts[new[0]].connected = True
-        return [f"ID_{new[0]}"]
-
-    def cmd_unset_conveyor(self, conveyor_id):
-        belt = self.belt(conveyor_id)
-        belt.running = belt.connected = False
-
-    def cmd_control_conveyor(self, conveyor_id, on, speed, direction):
-        self.belt(conveyor_id).control(on in (True, "TRUE", "True", 1), speed, -1 if str(direction) in ("BACKWARD", "-1") else 1)
-
-    def cmd_get_conveyors_feedback(self):
-        return [{"conveyor_id": f"ID_{n}", "direction": belt.direction, "connection_state": True, "running": belt.running,
-                 "speed": belt.speed} for n, belt in sorted(self.belts.items()) if belt.connected]
 
     def cmd_sim_put_part_on_belt(self, n, belt=1):
         if int(belt) not in self.belts:
@@ -1000,103 +556,15 @@ class Ned2(Supervisor):
     def jpeg(picture, quality=90):
         return cv2.imencode(".jpg", picture, [cv2.IMWRITE_JPEG_QUALITY, quality])[1].tobytes()
 
-    def cmd_set_image_brightness(self, factor):
-        self.picture_settings[0] = float(factor)
-
-    def cmd_set_image_contrast(self, factor):
-        self.picture_settings[1] = float(factor)
-
-    def cmd_set_image_saturation(self, factor):
-        self.picture_settings[2] = float(factor)
-
-    def cmd_get_image_parameters(self):
-        return list(self.picture_settings)
-
     def cmd_get_camera_intrinsics(self):
         w, h = self.camera.getWidth(), self.camera.getHeight()
         f = w / 2 / tan(self.camera.getFov() / 2)
         return [[f, 0, w / 2, 0, f, h / 2, 0, 0, 1], [0.0] * 5]
 
-    def cmd_get_target_pose_from_rel(self, name, height, x, y, turn):
-        return [self.spot_on_sheet(name, float(height), float(x), float(y), float(turn))]
-
-    def cmd_get_target_pose_from_cam(self, name, height, shape, color):
-        found, place = self.part_on_sheet(name, height, shape, color)
-        return [True, place, found.shape.name, found.color.name] if found else [False, [], "", ""]
-
-    def cmd_detect_object(self, name, shape, color):
-        found = self.look_for(name, shape, color)
-        if not found:
-            return [False, 0, 0, 0, "", ""]
-        return [True, float(found.x), float(found.y), float(found.yaw), found.shape.name, found.color.name]
-
-    def cmd_vision_pick(self, name, height, shape, color, look_from=None):
-        if look_from is not None:
-            self.go(self.read_place(look_from))
-        found, place = self.part_on_sheet(name, height, shape, color)
-        if not found:
-            return [False, "", ""]
-        self.pick(arm.matrix(*place))
-        return [True, found.shape.name, found.color.name]
-
-    def cmd_move_to_object(self, name, height, shape, color):
-        found, place = self.part_on_sheet(name, height, shape, color)
-        if not found:
-            return [False, "", ""]
-        self.go(arm.matrix(*place))
-        return [True, found.shape.name, found.color.name]
-
-    def cmd_save_workspace_from_poses(self, name, *poses):
-        self.save_workspace(name, [self.read_pose(p)[:3, 3] for p in poses])
-
-    def cmd_save_workspace_from_points(self, name, *points):
-        self.save_workspace(name, points)
-
-    def cmd_delete_workspace(self, name):
-        self.workspace(name)
-        self.forget_workspace(name)
-
-    def cmd_get_workspace_ratio(self, name):
-        p = self.workspace(name)
-        return [float(np.linalg.norm(p[1] - p[0]) / np.linalg.norm(p[3] - p[0]))]
-
-    def cmd_get_workspace_list(self):
-        return [sorted(self.workspaces)]
-
-    def cmd_get_workspace_points(self, name):
-        return [[float(v) for v in point] for point in self.workspace(name)]
-
-    def cmd_get_workspace_poses(self, name):
-        turn = arm.pose(self.frames[name]["matrix"])[3:] if self.workspace(name) else None
-        return [pose_dict([*point, *turn]) for point in self.workspaces[name]]
-
     # light ring
     def light(self, color):
         r, g, b = (int(min(255, max(0, v))) for v in color[:3])
         self.led.set(r << 16 | g << 8 | b)
-
-    def cmd_led_ring_solid(self, color, *rest):
-        self.light(color)
-
-    def cmd_led_ring_turn_off(self, *rest):
-        self.light([0, 0, 0])
-
-    cmd_led_ring_flash = cmd_led_ring_breath = cmd_led_ring_snake = cmd_led_ring_chase = cmd_led_ring_solid
-    cmd_led_ring_wipe = cmd_led_ring_go_up = cmd_led_ring_go_up_down = cmd_led_ring_solid
-
-    def cmd_led_ring_alternate(self, colors, *rest):
-        self.light(colors[0])
-
-    def cmd_led_ring_custom(self, colors):
-        self.light(colors[0])
-
-    def cmd_led_ring_set_led(self, led, color):
-        self.light(color)
-
-    def cmd_led_ring_rainbow(self, *rest):
-        self.light([255, 255, 255])
-
-    cmd_led_ring_rainbow_cycle = cmd_led_ring_rainbow_chase = cmd_led_ring_rainbow
 
     # sounds: shown as text, not played
     def cmd_get_sounds(self):
@@ -1113,13 +581,6 @@ class Ned2(Supervisor):
 
     def cmd_set_volume(self, percent):
         pass
-
-    # things this simulator does not have
-    def no_other_tool(self, *rest):
-        raise RobotError("The simulated robot has the gripper, not the vacuum pump or the electromagnet.")
-
-    cmd_pull_air_vacuum_pump = cmd_push_air_vacuum_pump = cmd_setup_electromagnet = no_other_tool
-    cmd_activate_electromagnet = cmd_deactivate_electromagnet = no_other_tool
 
     # only in the simulator: what the keys do, for test programs
     def cmd_sim_put_part(self, n, x, y, turn=0.0, sheet=1):
@@ -1140,6 +601,11 @@ class Ned2(Supervisor):
     def cmd_sim_part_between_jaws(self, n):
         self.part_between_jaws(n)
 
+    def cmd_sim_change_tool(self, key):
+        if key not in TOOLS:
+            raise RobotError(f"The simulator has these tools: {', '.join(TOOLS)}")
+        self.change_tool(key)
+
     def cmd_sim_parts(self):
         return [{str(n): [*place[:3], float(np.radians(place[3]))]
                  for n in self.scene.nodes["part"] for place in [self.scene.place("part", n)]}]
@@ -1153,44 +619,6 @@ class Ned2(Supervisor):
             self.scene.load(layout)
             self.teach_all()
         return [self.scene.layout()]
-
-    # ------------------------------------------------------------------ answering
-    def answer(self, request):
-        name, values = str(request.get("command", "")).upper(), request.get("param_list", [])
-        reply, payload = {"status": "OK", "command": name, "list_ret_param": [], "payload_size": 0}, b""
-        try:
-            if name not in self.commands:
-                raise RobotError(f"The simulator does not know the command {name}. It may still work on the real robot.")
-            result = self.commands[name](*values)
-            if isinstance(result, tuple):
-                result, payload = result
-            reply["list_ret_param"], reply["payload_size"] = result or [], len(payload)
-        except RobotError as error:
-            print(f"{name}: {error}")
-            reply.update(status="KO", message=str(error))
-        except (TypeError, ValueError, KeyError, IndexError) as error:
-            print(f"{name}: wrong or missing values ({error!r})")
-            reply.update(status="KO", message=f"Wrong or missing values for {name}: {error}")
-        except Exception as error:          # a fault in the simulator itself must not end the simulation
-            traceback.print_exc()
-            reply.update(status="KO", message=f"The simulator has a fault in {name}: {error!r}")
-        return reply, payload
-
-
-def axis_turn(turn, angle):
-    """Rotation matrix for a turn by `angle` about the direction of `turn`."""
-    length = np.linalg.norm(turn)
-    if length < 1e-9:
-        return np.eye(3)
-    x, y, z = turn / length
-    k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
-    return np.eye(3) + sin(angle) * k + (1 - cos(angle)) * k @ k
-
-
-def pose_dict(values):
-    d = dict(zip(("x", "y", "z", "roll", "pitch", "yaw"), map(float, values)))
-    d["metadata"] = {"version": 2, "frame": "", "length_unit": "METERS"}
-    return d
 
 
 def main():
