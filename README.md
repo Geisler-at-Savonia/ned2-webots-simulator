@@ -1,7 +1,7 @@
 # Ned2 simulator for PyNiryo
 
-A simulated [Niryo Ned2](https://niryo.com), the small six-axis robot arm used in teaching, with gripper, camera
-and conveyor belts. It understands the same commands as the real robot: a Python program written with Niryo's
+A simulated [Niryo Ned2](https://niryo.com), the small six-axis robot arm used in teaching, with exchangeable
+tools, camera and conveyor belts. It understands the same commands as the real robot: a Python program written with Niryo's
 library [PyNiryo](https://github.com/NiryoRobotics/pyniryo) runs on the simulator and on a Ned2, and only the IP
 address changes.
 
@@ -162,13 +162,17 @@ step was really done. Every step can be skipped.
 | click the picture, then turn the wheel | nearer and further |
 
 Beyond the arm's reach the ball turns red, and the arm goes as near as it can. If the arm hits something it stops, and
-*Clear the collision* has to be clicked before it moves again. *Camera picture* shows what the camera on the wrist sees.
+*Clear the collision* has to be clicked before it moves again. *Camera* shows what the camera on the wrist sees.
 
 **With the buttons,** the tool moves along x, y and z or turns, and each joint moves by itself. A click is one step; a
 held button keeps the arm moving.
 
+**The tool** on the arm can be changed: three grippers, the vacuum cup and the electromagnet. After `update_tool()`,
+programs use the same commands for grippers and cup (`grasp_with_tool`, `pick`, `vision_pick`). The magnet has a few
+rules of its own, see [below](#what-is-simulated).
+
 **Positions** are shown live, also as a finished line for a program. They can be saved under a name, seen from the robot
-base or from a sheet. *Record a program by moving the robot* collects moves, picks and places and writes the program.
+base or from a sheet. With the mouse on a saved name, the picture shows where it is. *Record a program by moving the robot* collects moves, picks and places and writes the program.
 
 ### Table: lay out the cell
 
@@ -202,9 +206,17 @@ shown where the markers are. Niryo calls a sheet that was taught this way a *wor
   quotes the names of the workspaces and saved positions. Ctrl+Space opens the list.
 - **Help:** the box beside the editor explains the command at the cursor and each of its values.
 - **Before a run,** misspelled commands are underlined, and positions the arm cannot reach get a yellow line number.
+- **Planned path:** thin lines in the picture show where the program will move the arm, and about how long it takes. The
+  target of the line at the cursor is marked with its name and its axes. A click on another dot goes to its line. The
+  box *Planned path* above the picture switches the lines off.
+- **Cycle time:** after a run the output says how long the robot worked, divided into arm, gripper, camera and waiting.
 - **Step** runs one line at a time and shows the values of the variables. *Run on* runs the rest.
 - **When a program stops with an error,** the line is marked, and one or two sentences say what the error means and what
   to try.
+- **CUSTOM button:** it appears beside *Stop* when the program asks for it with `get_custom_button_state()`. Hold it down
+  as on the robot.
+- **Sound:** `play_sound()` and `say()` are heard through the computer. The names and lengths of the sounds are those of
+  the robot, the tones are not, and the voice is the one of the computer.
 - **Keys:** Ctrl+Enter runs, Ctrl+S saves (Mac: Cmd).
 
 Programs are saved in `Documents/Ned2 programs`, layouts in `Table layouts` below it. The environment variable
@@ -233,11 +245,12 @@ place. The robot answers one program at a time.
 | | |
 |---|---|
 | **Arm** | six joints with the limits, speeds and accelerations of the Ned2; joint moves, pose moves, linear moves, trajectories, frames, saved poses, collision detection |
-| **Gripper** | *Gripper 1*. Parts are held by friction, so a pick that is 5 mm off along the jaws can miss |
+| **Tools** | *Gripper 1* (standard), *Gripper 2* (large), *Gripper 3* (adaptive), vacuum cup, electromagnet. Grippers hold parts by friction, so a pick that is 5 mm off along the jaws can miss. Cup and magnet have to touch the top of a part |
 | **Camera** | a camera on the wrist. The picture goes through Niryo's own image processing, so `vision_pick`, `detect_object` and the like behave as on the robot, also when a marker is hidden |
 | **Conveyors** | up to two, each with an IR sensor |
 | **Inputs and outputs** | the IR sensors are on DI5 (conveyor 1) and DI4 (conveyor 2); outputs are remembered; the LED ring shows its colour |
-| **Not simulated** | vacuum pump, electromagnet, sound, the CUSTOM button, NiryoStudio |
+| **CUSTOM button, sound** | in the control panel, see above |
+| **Not simulated** | NiryoStudio, trajectories recorded by hand, sounds of your own |
 
 **Differences from a real Ned2**
 
@@ -246,6 +259,13 @@ place. The robot answers one program at a time.
 - A position out of reach is refused at once, with the reason.
 - The sizes of belt, marker clips and parts, the speed of the belt (4 cm/s at speed 100) and the place of the camera were
   estimated from photos. A belt stops at once, without running on.
+- Niryo publishes a 3D model of the standard gripper only. The other tools were drawn after its data sheets and photos.
+- The magnet holds every part. A real one holds only parts with iron in them. A program first has to call
+  `setup_electromagnet(PinID.DO4)`. For a real robot, use `activate_electromagnet(PinID.DO4)` and
+  `deactivate_electromagnet(PinID.DO4)`: judging by Niryo's source code, `grasp_with_tool()`, `pick()` and `vision_pick()`
+  fail there with the magnet. In the simulator they work.
+- The planned path is calculated, not simulated: nothing is ever in the way, the camera is exact, and the CUSTOM button
+  counts as pressed every 2 seconds. It ends where the program waits for something nobody can know, such as typed text.
 
 ### Conveyors
 

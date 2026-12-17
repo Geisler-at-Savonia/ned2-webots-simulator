@@ -36,6 +36,9 @@ DOWN_AND_UP = ("PICK", "PLACE", "PICK_FROM_POSE", "PLACE_FROM_POSE", "VISION_PIC
 GOES_TO = {"move", "pick", "place", "pick_and_place", "pick_from_pose", "place_from_pose", "move_pose", "move_joints", "move_linear_pose"}
 
 
+WINDOWS = {"tkinter", "turtle", "PyQt5", "PyQt6", "PySide2", "PySide6", "wx", "winsound"}      # modules that would open a window or make a noise
+
+
 class Stop(BaseException):
     """The plan ends here. Not an Exception, so that the program's own `except Exception` does not catch it."""
 
@@ -373,6 +376,8 @@ def guard(event, values):
         _, mode, flags = (*values, None, None)[:3]
         if isinstance(mode, str) and set(mode) & set("wax+") or not isinstance(mode, str) and isinstance(flags, int) and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT):
             raise Stop("outside")
+    elif event == "import" and values[0].split(".")[0] in WINDOWS:
+        raise Stop("outside")
     elif event in ("subprocess.Popen", "socket.connect", "socket.bind", "webbrowser.open") or event.split(".")[0] == "shutil" \
             or event.startswith(("os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.startfile", "os.fork", "os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.kill",
                                  "os.truncate", "os.link", "os.symlink", "os.chmod")):
@@ -403,12 +408,10 @@ def replace_the_world(plan):
 
     builtins.input = asks
     cv2 = sys.modules.get("cv2")
-    for name in ("imshow", "namedWindow", "destroyAllWindows", "destroyWindow"):
-        if hasattr(cv2, name):
-            setattr(cv2, name, lambda *_, **__: None)
-    for name in ("waitKey", "waitKeyEx"):
-        if hasattr(cv2, name):
-            setattr(cv2, name, lambda *_, **__: -1)
+    for names, result in ((("imshow", "namedWindow", "destroyAllWindows", "destroyWindow", "VideoWriter"), None), (("waitKey", "waitKeyEx"), -1), (("imwrite",), True)):
+        for name in names:
+            if hasattr(cv2, name):                          # they are not written in Python, so guard() does not notice them
+                setattr(cv2, name, lambda *_, result=result, **__: result)
 
 
 def main():

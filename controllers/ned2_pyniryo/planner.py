@@ -21,7 +21,7 @@ class Planner:
     @staticmethod
     def start():
         env = {key: value for key, value in os.environ.items() if not key.startswith("WEBOTS_")}
-        env.update(PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+        env.update(PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1", MPLBACKEND="Agg")
         return subprocess.Popen([sys.executable, "-u", SCRIPT], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 

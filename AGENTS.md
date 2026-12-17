@@ -13,6 +13,10 @@ administrator rights, works offline, plain words, and the same program file must
 | Where | What |
 |---|---|
 | `controllers/ned2_pyniryo/ned2_pyniryo.py` | the controller: answers PyNiryo on port 40001, moves the arm |
+| `controllers/ned2_pyniryo/commands.py` | every PyNiryo command that does not need Webots. The controller **and** the planned path are built on it, so both answer alike. A new command belongs here if it can |
+| `controllers/ned2_pyniryo/plan.py`, `planner.py` | the planned path, see below |
+| `controllers/ned2_pyniryo/tool.py` | the tools: Niryo's numbers, sizes, what they hold. `tools/make_tools.py` draws the ones Niryo publishes no model of |
+| `controllers/ned2_pyniryo/sounds.py` | names and lengths of the robot's sounds, with tones of our own. Niryo's recordings (GPL-3.0, one of them 23 MB) are left out |
 | `controllers/ned2_pyniryo/panel.py` | the page's side in the controller |
 | `controllers/ned2_pyniryo/scene.py` | everything on the table. The texts of sheets, belts and parts are only here; `tools/make_world.py` uses them too |
 | `plugins/robot_windows/ned2_panel/ned2_panel.html` | the whole page except the 3D view: one file, no library |
@@ -65,6 +69,30 @@ administrator rights, works offline, plain words, and the same program file must
 - **Lessons** are the list `LESSONS`. A step names elements of the page by selector, so a button that gets another
   name or place needs a look at `LESSONS`. A step is done when the thing really happened, not when a button was clicked.
 
+- **The field `key` of a message is the page's access key.** A message that used it for something else (the tool's name)
+  was refused without a word.
+- In the page, `plan` is the table seen from above. The planned path is `ahead`.
+- **Keep the page calm.** Something that only some programs need appears only for them (the CUSTOM button), and something
+  that covers the picture has one box to switch it off (the planned path).
+
+## The planned path and the cycle time
+
+- The page sends the program, `planner.py` gives it to a waiting process, and `plan.py` runs it there **unchanged**, with a
+  calculated robot behind PyNiryo's own client and a clock that only counts. An answer takes 0.1 to 0.6 s.
+- **It runs a student's unfinished program without being asked**, so `guard()` refuses writing files, the network, other
+  programs and windows, also when the program names a real robot's address. What is written in C does not pass there
+  (`cv2.imwrite`): such functions are replaced by hand. Think of both when something new is allowed.
+- It ends at `LONGEST`, `MOST` or `PATIENCE`, or where the program needs something nobody can know, and says why. The path
+  up to there is shown.
+- Times compared with a run: moves 4.9 s against 4.8, a pick and place 17.9 against 16.5, sorting with the camera 51.3 against
+  51.5. The belt is the loosest (25.0 against 26.6).
+- The page asks again only when something changed by more than a trembling last digit (`alike()`). The joints of a resting
+  arm tremble; compared exactly, the table never came to rest and the plan was never asked for.
+- **The cycle time is the simulation's time while a command is carried out, and the clock's between two commands**, so a slow
+  computer does not make the robot look slow. `Step` and the real robot get none.
+- Targets are dots, and only one has a name and axes: the cursor's line, the running step, or the dot under the mouse. With
+  all names on, nothing else could be seen.
+
 ## The 3D view
 
 - `view3d` messages carry the joint angles, the fingers, the parts' poses, the belts and the LED, up to 30 a second and
@@ -94,6 +122,9 @@ administrator rights, works offline, plain words, and the same program file must
 - **Gripping is friction, not glue**, and needed two things. The contact of jaw and part is a little soft
   (`softCFM 0.001`): with a hard contact squares slipped 5–9 mm in a third of the picks. And after the jaws touch, one
   finger holds its place while the other presses, because the real jaws share one motor.
+- **Cup and magnet hold by steering, not by a joint.** `carry()` gives the held part the speed that brings it to its place
+  on the tool in the next step, so it still collides with other things, and is lost when something holds it back.
+- The grippers' jaws move on an arc in the large and the adaptive gripper: the tips draw back as they open (`lift()`).
 - **The sheet's middle is 28 cm in front of the base.** From the observation joints in Niryo's manual
   (`0.0, -0.13, -0.39, 0.1, -1.3, -0.10`) the camera sees all four markers only from 27 cm on. Where a real sheet lay was
   never written down.
@@ -117,6 +148,9 @@ administrator rights, works offline, plain words, and the same program file must
 - **Two sheets in one picture confuse Niryo's image processing, on the robot too**: it takes any markers it finds. One
   foreign marker is enough for "nothing found". "Nothing found" also comes when a marker is hidden.
 - The order of the markers is clockwise seen from above, starting at the odd one (white centre).
+- **The magnet and `grasp_with_tool()`:** PyNiryo sends that command without a pin, and the robot passes it on to
+  `activate_electromagnet(pin_id)`, which needs one (`tools_ros_wrapper.py` in `ned_ros`). So it should fail on the robot,
+  and with it `pick` and `vision_pick`. Read in the source, not tried. The simulator accepts it; the README says so.
 - `set_conveyor()` returns the last belt while both are active; `get_conveyors_feedback()` fails in PyNiryo 1.3.0 itself.
 
 ## Webots
@@ -124,6 +158,9 @@ administrator rights, works offline, plain words, and the same program file must
 - **Windows:** Webots R2027a keeps `webotsw.exe` in `msys64\ucrt64\bin`, not in `mingw64\bin` as older versions and most
   guides say. It ran on a Windows PC without admin rights and without a firewall prompt.
 - **Mac:** started from the Finder, Webots does not find Python. The start files put their Python first on the PATH.
+- **Mac: Webots has to be started with `open`.** As a child of the Terminal it never becomes the active program and waits
+  forever before it loads the world, until somebody clicks its icon in the Dock (macOS 15 and 26). The app that the
+  installer makes was never affected.
 - Double-clicking a robot opens no robot window in R2027a: the double-click is connected to nothing in Webots' source.
 - Webots serves only files below `plugins/robot_windows/`, and only with endings it knows (`.html .js .css .json .png .jpg
   .stl` work, `.bin` gives 404). The page cannot load `protos/` or `worlds/`.
@@ -171,6 +208,7 @@ administrator rights, works offline, plain words, and the same program file must
   `lsof` that nobody listens on your ports. In the copy's world: `Ned2 { controllerArgs [ "--port" "40002" ] }`, Webots with
   `--port=1240`; in a test program `pyniryo.api.tcp_client.TCP_PORT = 40002` before connecting. `NED2_PROGRAMS` names another
   programs folder, `BROWSER` another program in place of the web browser.
+- `python tools/selftest.py [port]` also plans a path and compares it with the table.
 - A test that speaks to the page's port needs the key from `~/.ned2-simulator-key`. To open the page in a steered Chrome
   (`--headless=new --remote-debugging-port`), write the `#` of `#key=` as `%23` in `/json/new?…`. With a file named in
   `BROWSER` that only logs its arguments, no tab opens on the user's screen.
