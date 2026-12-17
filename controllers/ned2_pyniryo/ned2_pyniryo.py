@@ -8,6 +8,7 @@ as the real robot, so a student's program runs here and on the Ned2 with only th
 controllerArgs of the robot in Webots:  --port 40001   --everyone (accept other computers as well)
 """
 import sys
+import time
 from math import cos, pi, sin, tan
 
 try:
@@ -19,7 +20,7 @@ except ImportError:
              "Or choose another Python in Webots' preferences, under Python command.")
 
 import kinematics as arm
-from commands import HOME, Commands, RobotError, axis_turn
+from commands import HAND, HOME, Commands, RobotError, axis_turn
 from controller import Keyboard, Supervisor
 from conveyor import PINS, Conveyor
 from mirror import Mirror
@@ -31,7 +32,6 @@ from niryo_vision.enums import ObjectColor, ObjectShape
 from niryo_vision.image_processing import MarkersNotFoundError, NoShapeFoundError, detect_object, post_process
 
 GRIP_FORCE = 6.0                        # newton
-HAND = np.linalg.inv(arm.matrix(*arm.FLANGE[0], *arm.FLANGE[1]))        # from the flange back to the last joint's frame
 HELP = """Click into the 3D view, then use these keys:
   1 to 9   put this part on the first sheet, at a random place
   0        take all parts off the sheets
@@ -46,6 +46,7 @@ class Ned2(Commands, Supervisor):
         Supervisor.__init__(self)
         self.dt = int(self.getBasicTimeStep())
         self.panel = None
+        self.cycle = None                                   # the times of the program that runs: see answer()
         self.motors = [self.getDevice(f"joint_{n}") for n in range(1, 7)]
         self.sensors = [self.getDevice(f"joint_{n}_sensor") for n in range(1, 7)]
         self.fingers = [self.getDevice(f"finger_{n}") for n in (1, 2)]
@@ -426,6 +427,18 @@ class Ned2(Commands, Supervisor):
         hand = lambda q: arm.forward([*q[:5], 0.0], np.eye(4))      # the camera sits on the wrist, in front of joint 6
         return hand(joints) @ np.linalg.inv(hand(self.joints())) @ now
 
+    def snapshot(self):
+        """Everything plan.py needs to know to work out where a program would move the arm."""
+        eye = np.linalg.inv(arm.forward([*self.joints()[:5], 0.0], np.eye(4))) @ self.camera_place()
+        return {"layout": self.scene.layout(), "heights": {n: round(self.scene.place("part", n)[2], 4) for n in self.scene.nodes["part"]},
+                "belts": {n: belt.state() for n, belt in self.belts.items()}, "tool": self.tool.key, "magnet_pin": self.magnet_pin,
+                "tcp": self.tcp_values, "tcp_on": self.tcp_on, "speed": self.speed, "home": [float(v) for v in self.home], "joints": [float(v) for v in self.goal],
+                "jaws": float(self.finger_positions().mean()), "holding": self.holding, "collision": self.collision,
+                "workspaces": self.workspaces, "taught": self.taught, "poses": self.poses,
+                "trajectories": {name: [[float(v) for v in joints] for joints in points] for name, points in self.trajectories.items()},
+                "frames": {name: {**frame, "matrix": frame["matrix"].tolist()} for name, frame in self.frames.items()},
+                "inputs": self.inputs, "outputs": self.outputs, "eye": eye.tolist(), "lens": self.lens}
+
     def look_at(self, kind, n):
         """Move the arm to where the camera sees these four markers and no others. Returns the pose."""
         joints = self.view_of(self.target(kind, n))
@@ -600,6 +613,30 @@ class Ned2(Commands, Supervisor):
 
     def cmd_sim_part_between_jaws(self, n):
         self.part_between_jaws(n)
+
+    def answer(self, request):
+        """Carries out a command, and keeps the time for the cycle time: the simulation's while the robot works, the clock's between two commands."""
+        name = str(request.get("command", "")).upper()
+        if name == "HANDSHAKE":
+            self.cycle = None                               # another program
+        if name == "HANDSHAKE" or name.startswith("SIM_"):
+            return super().answer(request)
+        now, begin = time.monotonic(), self.getTime()
+        if self.cycle is None:
+            self.cycle = {"before": dict(self.spent), "inside": 0.0, "between": 0.0, "last": now}
+        self.cycle["between"] += now - self.cycle["last"]
+        try:
+            return super().answer(request)
+        finally:
+            if self.cycle:
+                self.cycle["inside"] += self.getTime() - begin
+                self.cycle["last"] = time.monotonic()
+
+    def cmd_sim_spent(self):
+        return [self.spent]
+
+    def cmd_sim_snapshot(self):
+        return [self.snapshot()]
 
     def cmd_sim_change_tool(self, key):
         if key not in TOOLS:

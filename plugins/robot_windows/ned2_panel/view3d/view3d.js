@@ -11,11 +11,12 @@ const PART = { red: '#cf2b2b', green: '#1f8f3d', blue: '#1f54cf' };
 const LOOK = { blue: ['#1a64cc', 0.42, 0.0], dark: ['#1a1b1e', 0.5, 0.0], metal: ['#b4b8bf', 0.32, 0.75], light: ['#e2e2dc', 0.5, 0.0], lamp: ['#3f8cff', 0.4, 0.0], jaw: ['#2c2d31', 0.45, 0.0] };
 const AXIS = { x: '#e5484d', y: '#30a46c', z: '#3e7bfa' };
 const HANDLE = { ball: '#ffb224', ring: '#b07cff', bad: '#e5484d' };
+const PATH = { calm: '#2f7de1', lit: '#ff8a1f' };
 const WAYS = { x: 'x', y: 'y', z: 'z', ring: 'turn', ball: 'drag me' };
 const LOW = 0.26;                   // seen from lower than this (radians), the ball moves in the plane of the picture
 const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0)).buffer;
 
-export async function open(hooks) { // hooks: send(what, values), say(text, bad), version
+export async function open(hooks) { // hooks: send(what, values), say(text, bad), pick(line), version
   const here = name => new URL(name, import.meta.url).href;
   const answer = await fetch(here('model.json?' + hooks.version));
   if (!answer.ok) throw new Error('model.json is missing');
@@ -208,15 +209,68 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
   const foot = new Mesh(new THREE.RingGeometry(0.0065, 0.0085, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }));
   const string = new Mesh(new THREE.CylinderGeometry(1, 1, 1, 8).rotateX(Math.PI / 2), overlay(HANDLE.ball, 0.8));         // from the tip to the mouse
   string.visible = false; string.renderOrder = 10;
-  for (const key of 'xyz') {                              // the axes of the chosen frame, at its origin
-    const look = overlay(AXIS[key], 0.8), g = new Group(), way = { x: g => g.rotateZ(-Math.PI / 2), y: g => g, z: g => g.rotateX(Math.PI / 2) }[key];
-    for (const geometry of [new THREE.CylinderGeometry(0.0012, 0.0012, 0.05, 8).translate(0, 0.025, 0), new THREE.ConeGeometry(0.004, 0.011, 16).translate(0, 0.055, 0)]) {
-      const m = new Mesh(way(geometry), look); m.renderOrder = 9; g.add(m);
+  function axes(into, size) {                             // three small arrows: x red, y green, z blue
+    for (const key of 'xyz') {
+      const look = overlay(AXIS[key], 0.8), way = { x: g => g.rotateZ(-Math.PI / 2), y: g => g, z: g => g.rotateX(Math.PI / 2) }[key];
+      for (const geometry of [new THREE.CylinderGeometry(0.0012, 0.0012, size, 8).translate(0, size / 2, 0), new THREE.ConeGeometry(0.004, 0.011, 16).translate(0, size + 0.005, 0)]) {
+        const m = new Mesh(way(geometry), look); m.renderOrder = 9; into.add(m);
+      }
     }
-    frameAxes.add(g);
+    into.matrixAutoUpdate = false;
+    return into;
   }
-  frameAxes.matrixAutoUpdate = false;
+  axes(frameAxes, 0.05);                                  // the chosen frame, at its origin
   scene.add(handles, plumb, foot, string, frameAxes);
+
+  // ---------------------------------------------------------------- the planned path of the program
+  // Quiet as long as nobody asks: one thin line and a dot for each target. Names and directions only for the line of the
+  // program that the cursor is in, or that runs, and for the dot under the mouse.
+  const path = new Group(), shownAxes = [], labels = [];
+  const calm = new THREE.MeshBasicMaterial({ color: PATH.calm, transparent: true, opacity: 0.5, depthWrite: false }), bright = overlay(PATH.lit, 0.95);
+  const dot = new THREE.SphereGeometry(1, 16, 12);
+  let dots = [], lit = () => false, near = null, coding = false, shownTarget = null;
+  scene.add(path);
+  for (let n = 0; n < 4; n++) {
+    const word = document.createElement('span');
+    word.className = 'word target'; root.append(word); labels.push(word);
+    shownAxes.push(axes(new Group(), 0.032)); scene.add(shownAxes[n]);
+  }
+  function plan(steps) {
+    path.traverse(o => { if (o.geometry && o.geometry !== dot) o.geometry.dispose(); });
+    path.clear(); dots = []; near = null;
+    for (const [n, step] of steps.entries()) {
+      const points = step.points.map(p => new Vector3(p[0] / 1000, p[1] / 1000, p[2] / 1000)).filter((p, n, all) => !n || p.distanceTo(all[n - 1]) > 0.0005);
+      if (points.length > 1) {
+        const line = new Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), Math.min(4 * points.length, 160), 0.0009, 5), calm);
+        line.userData.step = [n, step.lines];
+        path.add(line);
+      }
+      const at = new Vector3(...step.at.slice(0, 3)), same = dots.find(d => d.at.distanceTo(at) < 0.002);
+      if (same) { same.steps.push([n, step.lines]); continue; }
+      const ball = new Mesh(dot, calm);
+      ball.position.copy(at);
+      path.add(ball);
+      dots.push({ at, ball, steps: [[n, step.lines]], line: step.lines[0], target: step.at, t: step.t, name: step.label || step.at.slice(0, 3).map(v => v.toFixed(3)).join(', ') });
+    }
+    light(lit);
+  }
+  function light(which) {                                 // which(number of the step, its lines): is it looked at now?
+    lit = which;
+    const on = ([n, lines]) => coding && lit(n, lines);
+    for (const o of path.children) if (o.userData.step) { o.material = on(o.userData.step) ? bright : calm; o.renderOrder = o.material === bright ? 8 : 0; }
+    for (const d of dots) { d.lit = d.steps.some(on); d.ball.material = d.lit || d === near ? bright : calm; d.ball.renderOrder = d.lit || d === near ? 8 : 0; }
+    draw();
+  }
+  const named = () => shownTarget ? [shownTarget] : coding ? [...(near ? [near] : []), ...dots.filter(d => d.lit && d !== near)].slice(0, 4) : [];
+  function dotUnder(e) {
+    const box = canvas.getBoundingClientRect(), [x, y] = [e.clientX - box.left, e.clientY - box.top];
+    let best = null, least = 11;
+    for (const d of coding ? dots : []) {
+      const p = d.at.clone().project(eye), far = Math.hypot((p.x + 1) / 2 * box.width - x, (1 - p.y) / 2 * box.height - y);
+      if (p.z < 1 && far < least) { least = far; best = d; }
+    }
+    return best;
+  }
 
   // ---------------------------------------------------------------- drawing, only when something has changed
   let state = null, view = { ...HOME, at: new Vector3(...HOME.at) }, wide = 1, high = 1, planned = false, shown = true;
@@ -234,7 +288,11 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
     tip.setFromMatrixPosition(tool);
     const at = drag ? drag.to : tip, scale = 2 * Math.tan(eye.fov * Math.PI / 360) * at.distanceTo(eye.position) / high;
     handles.position.copy(at); handles.scale.setScalar(scale);
-    handles.visible = !reason;
+    handles.visible = !reason && !coding;
+    path.visible = coding;
+    for (const d of dots) d.ball.scale.setScalar(2 * Math.tan(eye.fov * Math.PI / 360) * d.at.distanceTo(eye.position) / high * (d.lit || d === near ? 5 : 3.4));
+    const told = named();
+    shownAxes.forEach((g, n) => { g.visible = n < told.length; if (g.visible) g.matrix.copy(pose(told[n].target)); });
     for (const key in paint) {
       const bad = drag && state.blocked && key === (drag.key === 'grip' ? 'ball' : drag.key);
       paint[key].color.set(bad ? HANDLE.bad : AXIS[key] || HANDLE[key]);
@@ -252,11 +310,12 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
     scene.updateMatrixWorld();
     renderer.render(scene, eye);
     const write = (key, spot, text) => {
-      const p = spot && spot.clone().project(eye), e = words[key];
+      const p = spot && spot.clone().project(eye), e = words[key] || key;
       e.style.display = p && p.z < 1 ? '' : 'none';
       if (p) { e.textContent = text; e.style.transform = `translate(${((p.x + 1) / 2 * wide).toFixed(1)}px, ${((1 - p.y) / 2 * high).toFixed(1)}px)`; }
     };
     for (const key of 'xyz') write(key, handles.visible && new Vector3(...[...'xyz'].map(a => a === key ? 87 : 0)).applyMatrix4(arrows.matrixWorld), key);
+    labels.forEach((word, n) => write(word, n < told.length && told[n].at, !told[n] ? '' : told[n] === near ? `${near.name} · line ${near.line} · after ${near.t.toFixed(1)} s` : told[n].name));
     write('height', plumb.visible && !reason && (drag || over) && new Vector3(tip.x, tip.y, Math.min(tip.z / 2, 0.06)), Math.round(tip.z * 1000) + ' mm above the table');
   }
   new ResizeObserver(() => {
@@ -278,7 +337,7 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
     return caster.ray;
   }
   function under(e) {               // the handle under the mouse, or "grip" for the gripper itself
-    if (reason || !state) return null;
+    if (reason || !state || coding) return null;
     aim(e);
     const hits = caster.intersectObjects(targets, false);
     if (hits.length) return (hits.find(h => h.object.userData.key === 'ball') || hits[0]).object.userData.key;
@@ -329,7 +388,8 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
     if (e.button > 2) return;
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(e.pointerId);
-    const key = e.button === 0 && !e.shiftKey ? under(e) : null;
+    const key = e.button === 0 && !e.shiftKey ? under(e) : null, target = e.button === 0 && !e.shiftKey ? dotUnder(e) : null;
+    if (target) { hooks.pick(target.line); return; }
     if (!key) { moving = { x: e.clientX, y: e.clientY, shift: e.button !== 0 || e.shiftKey }; canvas.style.cursor = 'grabbing'; return; }
     drag = { key, id: ++ids, from: tip.clone(), to: tip.clone(), turn: 0, last: null, told: 0, moved: false, x: e.clientX, y: e.clientY, grab: null,
       axis: 'xyz'.includes(key) ? axisOf(key) : null };
@@ -362,7 +422,8 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
       }
       draw();
     } else if (e.pointerType === 'mouse') {
-      const now = under(e);
+      const now = under(e), spot = dotUnder(e);
+      if (spot !== near) { near = spot; canvas.style.cursor = near ? 'pointer' : ''; light(lit); }
       if (now !== over) { over = now; canvas.style.cursor = now ? 'grab' : ''; canvas.title = ''; draw(); }
     }
   });
@@ -370,7 +431,7 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
   canvas.addEventListener('pointerup', let_go);
   canvas.addEventListener('pointercancel', let_go);
   canvas.addEventListener('lostpointercapture', let_go);
-  canvas.addEventListener('pointerleave', () => { if (!drag && over) { over = null; draw(); } });
+  canvas.addEventListener('pointerleave', () => { if (!drag && over) { over = null; draw(); } if (near) { near = null; light(lit); } });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   window.addEventListener('blur', let_go);
   canvas.addEventListener('wheel', e => {                 // the page scrolls as usual until the picture has been clicked
@@ -445,7 +506,18 @@ export async function open(hooks) { // hooks: send(what, values), say(text, bad)
       draw();
     },
     look(name) { const v = VIEWS[name]; view = { ...v, at: new Vector3(...v.at) }; guide(); draw(); },
-    show(on) { shown = on; if (!on) drop(); draw(); },
+    show(on, program) {
+      if (on === shown && !!program === coding) return;
+      shown = on; coding = !!program; shownTarget = near = null;
+      if (!on || coding) drop();
+      light(lit);
+    },
+    plan, light,
+    target(name, at) { shownTarget = at ? { name, target: at, at: new Vector3(...at.slice(0, 3)) } : null; draw(); },    // a saved position that is pointed at
+    dots: () => dots.map(d => {     // for tests: the dots and their places on the screen
+      const p = d.at.clone().project(eye), box = canvas.getBoundingClientRect();
+      return { name: d.name, line: d.line, lit: !!d.lit, x: box.left + (p.x + 1) / 2 * box.width, y: box.top + (1 - p.y) / 2 * box.height };
+    }),
     dragging: () => !!drag,
     where: key => {                 // for tests: the place of a handle on the screen
       const at = { ball: [0, 0, 0], x: [60, 0, 0], y: [0, 60, 0], z: [0, 0, 60] }[key], box = canvas.getBoundingClientRect();

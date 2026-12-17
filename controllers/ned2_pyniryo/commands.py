@@ -13,6 +13,7 @@ import kinematics as arm
 from tool import TOOLS
 
 HOME = [0.0, 0.5, -1.25, 0.0, 0.0, 0.0]
+HAND = np.linalg.inv(arm.matrix(*arm.FLANGE[0], *arm.FLANGE[1]))        # from the flange back to the last joint's frame
 
 
 class RobotError(Exception):

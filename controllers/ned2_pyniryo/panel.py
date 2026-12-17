@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 
 import kinematics as arm
+from planner import Planner
 from real_link import RealLink
 from scene import MOST, overlap
 from tool import GAP, TOOLS
@@ -118,6 +119,7 @@ class Panel:
         self.real, self.on_real, self.follows = RealLink(self), False, False
         self.page, self.view_sum = page_sum(), page_sum("view3d/view3d.js", "view3d/model.json")
         self.filmed = 0.0                       # when a page last asked for the camera picture
+        self.planner = Planner(self.send)
         self.first_table = self.table()
 
     # ------------------------------------------------------------------ talking to the page
@@ -182,6 +184,7 @@ class Panel:
             else:
                 self.todo.append(message)
         self.real.poll()
+        self.planner.poll()
         if (self.on_real or self.follows) and not (self.on_real and self.program_runs()):
             self.on_real = False
             if self.follows:                # the arm was shown for this run only
@@ -189,6 +192,7 @@ class Panel:
                 self.robot.mirror.stop()
         while not self.output.empty():
             news = self.output.get()
+            news = news() if callable(news) else news
             if isinstance(news, dict):
                 self.send("line", **news)
             else:
@@ -307,6 +311,7 @@ class Panel:
             "frames": sorted(robot.frames),
             "workspaces": sorted(robot.workspaces),
             "poses": sorted(robot.poses),
+            "saved": robot.poses,
             "speed": robot.speed,
             "collision": robot.collision,
             "open": bool(robot.finger_positions().min() + GAP > 0.015) if robot.tool.kind == "jaws" else not robot.holding,
@@ -784,6 +789,11 @@ class Panel:
             results.append({"key": item["key"], "problem": problem})
         self.send("checked", results=results)
 
+    def do_plan(self, m):
+        """Where would this program move the arm, starting from here? The answer comes later: see planner.py."""
+        path = os.path.join(str(self.programs), "program.py")               # the folder it would run in
+        self.planner.ask({**self.robot.snapshot(), "code": str(m["code"]), "path": path, "sounds": {}}, m.get("about"))
+
     # ------------------------------------------------------------------ the student's program
     def program_runs(self):
         return self.program is not None and self.program.poll() is None
@@ -813,7 +823,8 @@ class Panel:
         self.program = subprocess.Popen(command, cwd=str(self.programs), env=env, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=flags)
         self.send("output", text="", clear=True)
-        threading.Thread(target=self.read_output, args=(self.program,), daemon=True).start()
+        self.robot.cycle = None
+        threading.Thread(target=self.read_output, args=(self.program, not self.on_real and not m.get("step")), daemon=True).start()
 
     def tell_program(self, letter):
         if self.program_runs():
@@ -823,7 +834,7 @@ class Panel:
             except OSError:
                 pass
 
-    def read_output(self, program):
+    def read_output(self, program, timed):
         seen = ""
         for line in program.stdout:
             text = line.decode("utf-8", "replace")
@@ -843,7 +854,20 @@ class Panel:
         if program in self.killed:
             self.killed.discard(program)
         else:
+            if code == 0 and timed:
+                self.output.put(self.cycle_time)
             self.output.put("\n[finished]\n" if code == 0 else "\n[ended with an error]\n")
+
+    def cycle_time(self):
+        """One line for the output: how long the program took, and what the time went into."""
+        cycle = self.robot.cycle
+        if not cycle:
+            return ""                           # the program never spoke to the robot
+        spent = {key: value - cycle["before"][key] for key, value in self.robot.spent.items()}
+        total = cycle["inside"] + cycle["between"]
+        parts = {"arm": spent["moves"], {"jaws": "gripper", "vacuum": "vacuum", "magnet": "magnet"}[self.robot.tool.kind]: spent["tool"],
+                 "camera": spent["camera"], "waiting": max(0.0, total - sum(spent.values()))}
+        return f"\nCycle time: {total:.1f} s (" + ", ".join(f"{name} {value:.1f} s" for name, value in parts.items() if value >= 0.05) + ")\n" if total >= 0.05 else ""
 
     def stop_program(self, quiet=False):
         if self.program_runs():

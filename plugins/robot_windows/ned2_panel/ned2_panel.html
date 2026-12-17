@@ -113,12 +113,13 @@
   .view3d { position: relative; height: 100%; } .view3d canvas { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 10px; outline: 0; }
   .view3d canvas:focus-visible { box-shadow: 0 0 0 2px var(--blue); }
   .view3d .word { position: absolute; left: 0; top: 0; pointer-events: none; font: 600 12.5px system-ui, sans-serif; color: var(--ink); white-space: nowrap; text-shadow: 0 0 3px var(--card), 0 0 3px var(--card), 0 0 3px var(--card); margin: -9px 0 0 -4px; }
-  .view3d .height { margin-left: 8px; font-weight: 500; }
+  .view3d .height { margin-left: 8px; font-weight: 500; } .view3d .target { margin: -22px 0 0 8px; }
   #v3 h2 { margin: 0; } #v3 .row { gap: 8px; } #v3 .row button { min-height: 28px; padding: 2px 10px; } #v3 .seg button { min-height: 26px; }
   #v3box { position: relative; margin-top: 8px; border-radius: 10px; background: linear-gradient(var(--sky), var(--paper)); height: clamp(300px, 50vh, 560px); overflow: hidden; }
   #v3say { min-height: 38px; margin: 6px 0 0; } #v3say.bad { color: var(--red); font-weight: 600; }
   #v3camera { position: absolute; right: 8px; top: 8px; width: 34%; max-width: 250px; border: 2px solid #fff; border-radius: 8px; box-shadow: 0 3px 14px rgba(0,0,0,.3); pointer-events: none; }
   #v3.off #v3box, #v3.off #v3say, #v3.off .seg, #v3.off label { display: none; }
+  #v3robot #v3planlabel { display: none; }
   #v3program #v3 h2 { display: none; } #v3program #v3box { height: clamp(220px, 32vh, 330px); } #v3program #v3say { min-height: 0; }
   @media (min-width: 1000px) {
     body[data-tab=robot] main { grid-template-columns: minmax(0, 1.35fr) minmax(380px, 1fr); }
@@ -299,6 +300,7 @@
         <h2>The robot in 3D</h2>
         <span class="seg" id="v3views"><button data-look="reset" title="Back to the first view">Reset</button><button data-look="above">From above</button><button data-look="side">From the side</button></span>
         <label title="What the camera on the robot's wrist sees"><input type="checkbox" id="v3cameraon"> Camera picture</label>
+        <label id="v3planlabel" title="Where your program will move the arm, worked out before it runs"><input type="checkbox" id="v3plan"> Planned path</label>
         <button id="v3toggle" class="push">Hide the 3D view</button>
       </div>
       <div id="v3box"><img id="v3camera" alt="What the robot's camera sees" hidden></div>
@@ -623,7 +625,7 @@ function send(what, values = {}) {
   if (!socket || socket.readyState !== 1) return;
   const text = order(what, values);
   if (Date.now() - heard < 700 && !waiting.length) socket.send(text);
-  else if (!['hello', 'hold', 'drag'].includes(what) && Date.now() - lastState < 10000) waiting.push({ text, at: Date.now() });
+  else if (!['hello', 'hold', 'drag', 'plan'].includes(what) && Date.now() - lastState < 10000) waiting.push({ text, at: Date.now() });
 }
 // Webots without a window ends when its last page was closed. This is also sent when the page only loads again; then it
 // is back, and says hello, before the controller has waited long enough.
@@ -691,6 +693,7 @@ function receive(m) {
     }
   }
   else if (m.kind === 'line') lineNews(m);
+  else if (m.kind === 'plan') planned(m);
   else if (m.kind === 'files') showFiles(m);
   else if (m.kind === 'file') fileOpened(m);
   else if (m.kind === 'saved') fileSaved(m);
@@ -781,7 +784,7 @@ function show() {
   $('mirrortext').textContent = s.mirror.text;
   $('mirrorstart').disabled = s.mirror.on; $('mirrorstop').disabled = !s.mirror.on;
   showReal();
-  showView();
+  showView(); planSoon();
   if (s.mirror.on && document.activeElement !== $('mirrorip')) $('mirrorip').value = s.mirror.ip;
 
   const lists = JSON.stringify([s.frames, s.poses, s.workspaces, s.frame]);
@@ -789,7 +792,7 @@ function show() {
     shownLists = lists;
     $('frame').innerHTML = '<option value="">the robot base</option>' + s.frames.map(f =>
       `<option value="${f}"${f === s.frame ? ' selected' : ''}>${s.workspaces.includes(f) ? 'workspace' : 'frame'} ${f}</option>`).join('');
-    $('poses').innerHTML = s.poses.map(n => `<span class="chip pose">${n}
+    $('poses').innerHTML = s.poses.map(n => `<span class="chip pose" data-saved="${n}">${n}
       <button data-gopose="${n}" title="Move the robot to this position">Go there</button>
       <button data-usepose="${n}" title="Add a line to the program that moves to this position">Into the program</button>
       <button data-delpose="${n}" aria-label="Delete pose ${n}">✕</button></span>`).join('');
@@ -850,14 +853,20 @@ let view3d = null, viewLoads = false, viewWhich = '';
 const viewTab = () => ({ robot: 'robot', program: 'program' })[document.body.dataset.tab];
 const viewWanted = () => !!viewTab() && localStorage.getItem('ned2.view3d.' + viewTab()) !== 'off';
 const viewOpen = () => !!view3d && viewWanted() && !document.hidden;
-function viewSay(text, bad) { $('v3say').textContent = text; $('v3say').classList.toggle('bad', !!bad); }
+let viewText = ['', false];
+function viewSay(text, bad) { viewText = [text, !!bad]; sayView(); }
+function sayView() {                // in the Program tab: the plan, as long as nothing else is wrong
+  const follows = state && (state.collision || state.on_real || state.mirror.on);
+  const [text, bad] = viewTab() === 'program' && view3d && !follows ? [$('v3plan').checked ? planText() : '', false] : viewText;
+  $('v3say').textContent = text; $('v3say').classList.toggle('bad', bad);
+}
 async function showView() {
   const tab = viewTab(), on = viewWanted();
   if (tab && $('v3').parentElement.id !== 'v3' + tab) $('v3' + tab).append($('v3'));
   $('v3').classList.toggle('off', !on);
   document.body.classList.toggle('v3off', !on);
   $('v3toggle').textContent = on ? 'Hide the 3D view' : 'Show the 3D view';
-  if (view3d) view3d.show(on);
+  if (view3d) { view3d.show(on, tab === 'program' && $('v3plan').checked); sayView(); }
   if (!on || !state || viewLoads && !view3d) return;
   if (viewLoads && viewWhich !== state.view) { location.reload(); return; }       // the simulator was replaced by a newer one
   if (!view3d) {
@@ -865,9 +874,11 @@ async function showView() {
     viewSay('Loading the 3D view…');
     try {
       const { open } = await import('./view3d/view3d.js?' + state.view);
-      const made = await open({ send, say: viewSay, version: state.view });
+      const made = await open({ send, say: viewSay, pick: goToLine, version: state.view });
       $('v3box').prepend(made.root);
       view3d = made;
+      if (ahead) view3d.plan(ahead.steps);
+      lightUp.key = '';
       hello();
     } catch (error) { console.error(error); viewSay('This browser cannot show the 3D view: ' + error.message, true); return; }
   }
@@ -878,6 +889,61 @@ $('v3views').onclick = e => { if (view3d && e.target.dataset.look) view3d.look(e
 $('v3cameraon').checked = localStorage.getItem('ned2.camera') === 'on';
 $('v3cameraon').onchange = () => { localStorage.setItem('ned2.camera', $('v3cameraon').checked ? 'on' : 'off'); $('v3camera').hidden = !$('v3cameraon').checked; hello(); };
 $('v3camera').hidden = !$('v3cameraon').checked;
+
+// ---------------------------------------------------------------- the planned path (plan.py works it out)
+// Asked for when the program, the table or the place of the arm has changed, while the Program tab shows the 3D view.
+let ahead = null, planSeen = null, planSince = 0, planAsked = null, planSent = 0, planId = 0, planTries = 0;
+$('v3plan').checked = localStorage.getItem('ned2.plan') !== 'off';
+$('v3plan').onchange = () => { localStorage.setItem('ned2.plan', $('v3plan').checked ? 'on' : 'off'); showView(); planSoon(); };
+function alike(a, b) {              // the same, apart from the trembling of the last digits
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 0.0015;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return a === b;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(k => alike(a[k], b[k]));
+}
+function planSoon() {
+  const s = state;
+  if (!viewOpen() || viewTab() !== 'program' || !$('v3plan').checked || !s || running || s.running || s.moving || s.on_real || s.mirror.on) return;
+  const belts = s.table.belts.some(b => b.running), now = Date.now();
+  const what = [code.value, s.table.sheets, s.table.belts, s.table.parts.map(p => belts ? p.n : [p.n, p.colour, p.shape, p.x, p.y, p.z, p.turn / 100]),
+    s.joints, s.mounted, s.speed, s.taught, s.saved, s.frames, s.collision, s.open];
+  if (!alike(what, planSeen)) { planSeen = what; planSince = now; planTries = 0; return; }
+  if (now - planSince < 700 || planSeen === planAsked && (planTries > 2 || now - planSent < 8000)) return;
+  planAsked = planSeen; planSent = now; planTries++;
+  send('plan', { code: code.value, about: [me, ++planId] });
+}
+function planned(m) {
+  if (m.about[0] !== me || m.about[1] !== planId) return;
+  planTries = 9;                    // answered
+  if (m.unclear) return;            // in the middle of a line: the last path stays until the program can be read again
+  ahead = m;
+  if (view3d) view3d.plan(ahead.steps);
+  sayView();
+}
+function planText() {
+  if (!ahead) return '';
+  const n = ahead.steps.length, line = ahead.line, upTo = n ? `Planned up to line ${line}: ` : `Line ${line}: `;
+  const time = ahead.time < 1 ? '' : `, about ${ahead.time < 100 ? Math.round(ahead.time) + ' s' : Math.round(ahead.time / 60) + ' minutes'}`;
+  const why = { pin: 'there the program waits for a signal that does not come by itself.', picture: 'what the program makes of a camera picture cannot be planned.',
+    input: 'there the program waits for something that is typed.', outside: 'there the program uses files, the network or another program.' }[ahead.stopped];
+  if (why) return upTo + why;
+  if (ahead.stopped === 'table') return `Line ${line} would drive the tool into the table.`;
+  if (ahead.stopped === 'error') return `${n ? `Planned up to line ${line}. There` : `In line ${line}`} the program would stop: ${ahead.text}`;
+  if (ahead.stopped === 'slow') return n ? 'This is the beginning of the planned path. The rest takes too long to work out.' : '';
+  if (ahead.stopped === 'long') return 'The planned path of the first four minutes. Click a dot to find its line.';
+  return n ? `Planned path: ${n} ${n === 1 ? 'move' : 'moves'}${time}. Click a dot to find its line.` : 'This program does not move the arm.';
+}
+const cursorLine = () => code.value.slice(0, code.selectionStart).split('\n').length;
+let runStep = -1;                   // the step of the plan that runs now: in a loop only this one is marked
+function lightUp() {
+  if (!view3d) return;
+  const line = running ? 0 : cursorLine(), key = [running, line, runStep].join();
+  if (key !== lightUp.key) view3d.light(running ? n => n === runStep : (n, lines) => lines.includes(line));
+  lightUp.key = key;
+}
+// A saved position is shown in the 3D view while the mouse is on its name.
+$('poses').addEventListener('pointerover', e => { const c = e.target.closest('[data-saved]'); if (view3d) view3d.target(c ? c.dataset.saved : '', c && state.saved[c.dataset.saved]); });
+$('poses').addEventListener('pointerleave', () => { if (view3d) view3d.target('', null); });
 
 // ---------------------------------------------------------------- buttons
 document.addEventListener('click', e => {
@@ -1140,6 +1206,7 @@ function scrolled() {
   $('errline').style.display = errorLine ? 'block' : 'none';
   $('errline').style.top = PAD_TOP + (errorLine - 1) * LINE + 'px';
   if (!$('suggest').hidden) place();
+  lightUp();
 }
 code.addEventListener('scroll', scrolled);
 function changed() {
@@ -1515,7 +1582,7 @@ function start(step, real) {
   if (!state || Date.now() - lastState > 4000) return toast('Not connected to the simulator. Is the simulation running (not paused) in Webots?', true);
   errorLine = 0; $('goerr').style.display = 'none'; $('explain').hidden = true; $('valuesbox').hidden = true; paint();
   $('out').textContent = 'Starting…\n';
-  running = true; startedAt = Date.now(); paused = !!step; runLine = 0;
+  running = true; startedAt = Date.now(); paused = !!step; runLine = 0; runStep = -1;
   runText = real ? '' : code.value; counted = false;
   send('run', { code: code.value, step, ...real });
   controls();
@@ -1527,6 +1594,8 @@ function lineNews(m) {              // from the running program: the line that c
   if (m.done) { runLine = 0; paused = false; showValues(m.values, 'Values at the end'); }
   else {
     runLine = m.line; paused = m.paused;
+    const next = ahead ? ahead.steps.findIndex((s, n) => n > runStep && s.lines[0] === runLine) : -1;
+    if (next >= 0) runStep = next;
     if (m.values) showValues(m.values, `Values before line ${m.line}`);
     if (paused) {                   // keep the waiting line in view
       const y = PAD_TOP + (runLine - 1) * LINE;
