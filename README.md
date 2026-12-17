@@ -48,6 +48,49 @@ latest release and double-click **Start simulator.bat** in it.
 On Linux, Webots may need libraries that the system does not have. The installer then shows the line that installs them;
 that one line does need an administrator. Webots runs only on computers with an Intel or AMD processor there.
 
+Without this script, on a **Mac**:
+
+1. Download `webots-R2027a.dmg` from Webots' [release page](https://github.com/cyberbotics/webots/releases/tag/R2027a),
+   open it and drag *Webots* into the folder *Applications*.
+2. Download the simulator from the [latest release](https://github.com/Geisler-at-Savonia/ned2-webots-simulator/releases/latest):
+   `ned2-simulator-mac-arm64.tar.gz` for a Mac with an Apple processor (M1 or newer), `ned2-simulator-mac-intel.tar.gz`
+   for one with an Intel processor (*Apple menu → About This Mac* says which it is). A double-click unpacks it into the
+   folder `ned2-simulator`.
+3. Neither is registered with Apple, so the Mac blocks both after a download with the browser. This line in the Terminal
+   lifts the block for these two only:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Webots.app ~/Downloads/ned2-simulator
+   ```
+
+4. The folder can now be moved to any place. Double-click **start-simulator.command** in it to start.
+
+Without this script, on **Linux** (Ubuntu, Debian and their relatives):
+
+1. Download `webots_2027a_amd64.deb` from Webots' [release page](https://github.com/cyberbotics/webots/releases/tag/R2027a)
+   and install it. Use this file and not the *snap* package, which may not read the simulator's folder:
+
+   ```bash
+   sudo apt install ~/Downloads/webots_2027a_amd64.deb libxcb-shape0
+   ```
+
+   Without an administrator, unpack `webots-R2027a-x86-64.tar.bz2` in your home folder instead.
+2. Download `ned2-simulator-linux.tar.gz` from the
+   [latest release](https://github.com/Geisler-at-Savonia/ned2-webots-simulator/releases/latest) and unpack it where it
+   shall stay, for example in your home folder:
+
+   ```bash
+   tar xzf ~/Downloads/ned2-simulator-linux.tar.gz -C ~
+   ```
+
+3. Start it:
+
+   ```bash
+   bash ~/ned2-simulator/start-simulator.command
+   ```
+
+To remove a simulator that was installed this way, delete its folder and the file `.ned2-simulator-key` in your home folder.
+
 **A newer version** is installed the same way, over the old one. Programs and table layouts are kept in the folder
 *Ned2 programs* in *Documents* and stay.
 
