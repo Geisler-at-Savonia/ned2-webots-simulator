@@ -63,8 +63,7 @@ Without this script, on a **Mac**:
    xattr -dr com.apple.quarantine /Applications/Webots.app ~/Downloads/ned2-simulator
    ```
 
-4. The folder can now be moved to any place. Double-click **start-simulator.command** in it to start. If the control
-   panel has not opened after a minute, click *Webots* in the Dock once (needed on some Macs with version 0.7).
+4. The folder can now be moved to any place. Double-click **start-simulator.command** in it to start.
 
 Without this script, on **Linux** (Ubuntu, Debian and their relatives):
 
