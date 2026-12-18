@@ -158,8 +158,13 @@ administrator rights, works offline, plain words, and the same program file must
 - **Windows:** Webots R2027a keeps `webotsw.exe` in `msys64\ucrt64\bin`, not in `mingw64\bin` as older versions and most
   guides say. It ran on a Windows PC without admin rights and without a firewall prompt.
 - **Mac:** started from the Finder, Webots does not find Python. The start files put their Python first on the PATH.
-- **Mac: `--minimize` sometimes has no effect**, and Webots' window stays on the screen (macOS 27, with AeroSpace; with `open` and
-  as a child of the Terminal, about one start in seven). Everything works all the same. Not fixed; `open -j` (start hidden) is an idea, not tried enough.
+- **Mac: `--minimize` sometimes has no effect**, and Webots' window stays on the screen. Everything works all the same. Seen
+  on one Mac (macOS 27 with the window manager AeroSpace, which unhides hidden programs): 4 of about 35 starts, with `open`
+  and as a child of the Terminal. GitHub's Macs (macOS 15, Apple and Intel) never showed it in 34 starts, so it may belong to
+  that setup. Not fixed.
+- **Mac: `open -j` (start hidden) cannot be used.** Webots then never becomes the active program and waits forever before it
+  loads the world, as when it is a child of the Terminal: it holds port 1234, and the page never answers (GitHub's Macs,
+  2026-12-18).
 - **Mac: Webots has to be started with `open`.** As a child of the Terminal it never becomes the active program and waits
   forever before it loads the world, until somebody clicks its icon in the Dock (macOS 15 and 26). The app that the
   installer makes was never affected.
@@ -183,7 +188,11 @@ administrator rights, works offline, plain words, and the same program file must
 - `.github/workflows/release.yml` builds everything, **installs it on GitHub's computers with the real installers** (four:
   Windows, Mac with Apple and with Intel processor, Ubuntu) and runs `packaging/try_it.py` there: start, self-test with a
   camera pick, first program, page open in a browser with its key, second start, browser ended. It does not test the page
-  itself. Run it with `gh workflow run release.yml` before a tag; a tag `v*` publishes only if all four passed.
+  itself. On a Mac it also checks that Webots' window is not on the screen (`CGWindowListCopyWindowInfo` through
+  `osascript`, which needs no permission). Run it with `gh workflow run release.yml` before a tag; a tag `v*` publishes
+  only if all four passed. A failed system can be tried again with `gh run rerun <run> --failed`: once (2026-12-18) Webots
+  did not answer on Linux, and the same job passed when run again.
+- `packaging/release-notes.md` is the text of every release: its first line says what is new, change it for each one.
 - **Windows:** `packaging/setup.iss` (Inno Setup). Webots' own setup is Inno Setup too and takes `/CURRENTUSER`: it then
   goes to `%LOCALAPPDATA%\Programs\Webots` and asks for no administrator. It notes its folder in the registry under
   `Uninstall\Webots_is1`, for the user or for the computer. An older Webots for all users stays. One for this user only is

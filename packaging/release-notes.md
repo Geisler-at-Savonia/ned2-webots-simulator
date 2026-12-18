@@ -1,3 +1,5 @@
+**New in v0.8:** the Program tab shows the planned path in the 3D view before a program runs, and the cycle time after every run. Other tools can be put on the arm in the Robot tab: large and adaptive gripper, vacuum cup, electromagnet. The control panel has the robot's CUSTOM button and plays its sounds (`play_sound`, `say`). On a Mac, the manual way (without the installer) no longer waits for a click in the Dock.
+
 **Windows:** download and run `ned2-simulator-windows-setup.exe`. Windows may say that it protected your computer, because the setup is not signed: click *More info*, then *Run anyway*.
 
 **Mac and Linux:** open a terminal, paste this line and press Enter:
