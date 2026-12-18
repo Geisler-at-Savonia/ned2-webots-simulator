@@ -50,6 +50,17 @@ def running():
     return sum(line.startswith(name) if WINDOWS else line.strip().endswith(name) for line in names)
 
 
+SHOWN = """ObjC.import('CoreGraphics');
+const all = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1, 0)));
+all.filter(w => /webots/i.test(w.kCGWindowOwnerName) && w.kCGWindowLayer === 0 && w.kCGWindowBounds.Width > 100).length"""
+
+
+def shown():
+    """Mac: how many of Webots' windows are on the screen? Asks nothing that needs a permission."""
+    answer = subprocess.run(["osascript", "-l", "JavaScript", "-e", SHOWN], capture_output=True, text=True).stdout.strip()
+    return int(answer) if answer.isdigit() else -1
+
+
 def check(name, good, more=""):
     print(("ok      " if good else "FAILED  ") + name, more, flush=True)
     if not good:
@@ -79,6 +90,8 @@ print("start file ended with", subprocess.run(start, stdin=subprocess.DEVNULL, t
 check("the page answers", wait(page, 120), f"{time.time() - began:.0f} s after the start")
 check("the robot answers", wait(robot, 400), f"{time.time() - began:.0f} s after the start")          # the very first start is slow
 if robot():
+    if MAC:
+        check("Webots' window is not on the screen", shown() == 0, f"({shown()} on the screen)")
     program("the robot moves and picks with the camera", "tools/selftest.py")
     program("the first program runs", "examples/first_program.py")
     if not program("a browser has the page open, with its key", "tools/check_panel.py", "90"):
